@@ -1,7 +1,9 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSession } from "@/lib/auth-client";
 import {
   ArrowLeft,
   ArrowRight,
@@ -25,82 +27,37 @@ import {
 } from "lucide-react";
 
 const CART_KEY = "velor-cart";
-const ORDERS_KEY = "velor-orders";
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 const DISTRICTS = [
-  "Bagerhat",
-  "Bandarban",
-  "Barguna",
-  "Barishal",
-  "Bhola",
-  "Bogura",
-  "Brahmanbaria",
-  "Chandpur",
-  "Chattogram",
-  "Chuadanga",
-  "Cox's Bazar",
-  "Cumilla",
-  "Dhaka",
-  "Dinajpur",
-  "Faridpur",
-  "Feni",
-  "Gaibandha",
-  "Gazipur",
-  "Gopalganj",
-  "Habiganj",
-  "Jamalpur",
-  "Jashore",
-  "Jhalokathi",
-  "Jhenaidah",
-  "Joypurhat",
-  "Khagrachhari",
-  "Khulna",
-  "Kishoreganj",
-  "Kurigram",
-  "Kushtia",
-  "Lakshmipur",
-  "Lalmonirhat",
-  "Madaripur",
-  "Magura",
-  "Manikganj",
-  "Meherpur",
-  "Moulvibazar",
-  "Munshiganj",
-  "Mymensingh",
-  "Naogaon",
-  "Narail",
-  "Narayanganj",
-  "Narsingdi",
-  "Natore",
-  "Netrokona",
-  "Nilphamari",
-  "Noakhali",
-  "Pabna",
-  "Panchagarh",
-  "Patuakhali",
-  "Pirojpur",
-  "Rajbari",
-  "Rajshahi",
-  "Rangamati",
-  "Rangpur",
-  "Satkhira",
-  "Shariatpur",
-  "Sherpur",
-  "Sirajganj",
-  "Sunamganj",
-  "Sylhet",
-  "Tangail",
+  "Bagerhat", "Bandarban", "Barguna", "Barishal", "Bhola",
+  "Bogura", "Brahmanbaria", "Chandpur", "Chattogram",
+  "Chuadanga", "Cox's Bazar", "Cumilla", "Dhaka", "Dinajpur",
+  "Faridpur", "Feni", "Gaibandha", "Gazipur", "Gopalganj",
+  "Habiganj", "Jamalpur", "Jashore", "Jhalokathi", "Jhenaidah",
+  "Joypurhat", "Khagrachhari", "Khulna", "Kishoreganj",
+  "Kurigram", "Kushtia", "Lakshmipur", "Lalmonirhat",
+  "Madaripur", "Magura", "Manikganj", "Meherpur",
+  "Moulvibazar", "Munshiganj", "Mymensingh", "Naogaon",
+  "Narail", "Narayanganj", "Narsingdi", "Natore", "Netrokona",
+  "Nilphamari", "Noakhali", "Pabna", "Panchagarh",
+  "Patuakhali", "Pirojpur", "Rajbari", "Rajshahi",
+  "Rangamati", "Rangpur", "Satkhira", "Shariatpur",
+  "Sherpur", "Sirajganj", "Sunamganj", "Sylhet", "Tangail",
   "Thakurgaon",
 ];
 
-const formatPrice = (price) => {
-  return new Intl.NumberFormat("en-BD", {
+// ========================================
+// HELPERS
+// ========================================
+
+const formatPrice = (price) =>
+  new Intl.NumberFormat("en-BD", {
     style: "currency",
     currency: "BDT",
     maximumFractionDigits: 0,
   }).format(Number(price) || 0);
-};
 
 function getItemName(item) {
   return (
@@ -114,15 +71,22 @@ function getItemName(item) {
 }
 
 function getItemImage(item) {
-  return (
+  const image =
     item?.image ||
     item?.imageUrl ||
     item?.thumbnail ||
-    item?.images?.[0] ||
     item?.product?.image ||
+    item?.product?.imageUrl ||
+    item?.product?.thumbnail ||
+    item?.images?.[0] ||
     item?.product?.images?.[0] ||
-    ""
-  );
+    "";
+
+  if (typeof image === "object") {
+    return image?.url || image?.src || "";
+  }
+
+  return image;
 }
 
 function getItemPrice(item) {
@@ -131,16 +95,24 @@ function getItemPrice(item) {
       item?.price ??
       item?.product?.salePrice ??
       item?.product?.price ??
-      0,
+      0
   );
 }
 
 function getItemQuantity(item) {
-  return Math.max(1, Number(item?.quantity || item?.qty || 1));
+  const quantity = Number(item?.quantity || item?.qty || 1);
+  return Number.isFinite(quantity) && quantity > 0
+    ? quantity
+    : 1;
 }
 
 function getItemSize(item) {
-  return item?.size || item?.selectedSize || item?.variant?.size || "";
+  return (
+    item?.size ||
+    item?.selectedSize ||
+    item?.variant?.size ||
+    ""
+  );
 }
 
 function getItemColor(item) {
@@ -153,71 +125,47 @@ function getItemColor(item) {
   );
 }
 
+function getProductId(item) {
+  const id =
+    item?.productId ||
+    item?.product?._id ||
+    item?.product?.id ||
+    item?._id ||
+    item?.id;
+
+  return id ? String(id) : "";
+}
+
 function getCartItemId(item, index) {
-  return (
+  const itemId =
+    item?.cartItemKey ||
     item?.cartId ||
     item?._id ||
     item?.id ||
     item?.productId ||
     item?.product?._id ||
-    item?.product?.id ||
-    `cart-item-${index}`
-  );
+    "cart-item";
+
+  return `${itemId}-${index}`;
+}
+
+function getServerItemImage(item) {
+  if (typeof item?.image === "string") return item.image;
+
+  if (item?.image?.url) return item.image.url;
+
+  return "";
 }
 
 // ========================================
-// AUTH USER HELPERS
-// ========================================
-
-function getStoredUser() {
-  if (typeof window === "undefined") return null;
-
-  const possibleKeys = [
-    "velor-user",
-    "velor-auth-user",
-    "auth-user",
-    "currentUser",
-    "user",
-    "velor-auth",
-  ];
-
-  for (const key of possibleKeys) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-
-      const parsed = JSON.parse(raw);
-
-      const user = parsed?.user || parsed?.data?.user || parsed?.data || parsed;
-
-      if (user && typeof user === "object") {
-        const email = user.email || user.user?.email;
-
-        if (email) {
-          return {
-            ...user,
-            email,
-            name: user.name || user.fullName || user.user?.name || "",
-          };
-        }
-      }
-    } catch {
-      // Ignore invalid localStorage values
-    }
-  }
-
-  return null;
-}
-
-// ========================================
-// MAIN CHECKOUT PAGE
+// MAIN CHECKOUT
 // ========================================
 
 export default function CheckoutPage() {
+  const { data: session, isPending: sessionPending } = useSession();
+
   const [cartItems, setCartItems] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  const [user, setUser] = useState(null);
 
   const [form, setForm] = useState({
     fullName: "",
@@ -229,20 +177,24 @@ export default function CheckoutPage() {
     couponCode: "",
   });
 
-  const [deliveryType, setDeliveryType] = useState("outside");
   const [paymentMethod, setPaymentMethod] = useState("cod");
 
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [couponMessage, setCouponMessage] = useState("");
+
   const [orderComplete, setOrderComplete] = useState(false);
   const [orderInfo, setOrderInfo] = useState(null);
 
-  const [couponApplied, setCouponApplied] = useState(false);
-  const [couponError, setCouponError] = useState("");
-  const [discount, setDiscount] = useState(0);
+  // ========================================
+  // SESSION USER
+  // ========================================
+
+  const user = session?.user || null;
 
   // ========================================
-  // LOAD CART + USER
+  // LOAD CART + AUTH USER
   // ========================================
 
   useEffect(() => {
@@ -258,33 +210,34 @@ export default function CheckoutPage() {
           setCartItems(parsedCart.items);
         }
       }
-
-      const storedUser = getStoredUser();
-
-      if (storedUser) {
-        setUser(storedUser);
-
-        setForm((prev) => ({
-          ...prev,
-          email: storedUser.email || "",
-          fullName: storedUser.name || storedUser.fullName || "",
-        }));
-      }
     } catch (error) {
-      console.error("Checkout initialization error:", error);
+      console.error("Checkout cart initialization error:", error);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  // Prefill authenticated user's information
+  useEffect(() => {
+    if (!user) return;
+
+    setForm((previous) => ({
+      ...previous,
+      email: user.email || previous.email,
+      fullName: user.name || previous.fullName,
+    }));
+  }, [user]);
 
   // ========================================
   // CALCULATIONS
   // ========================================
 
   const subtotal = useMemo(() => {
-    return cartItems.reduce((total, item) => {
-      return total + getItemPrice(item) * getItemQuantity(item);
-    }, 0);
+    return cartItems.reduce(
+      (total, item) =>
+        total + getItemPrice(item) * getItemQuantity(item),
+      0
+    );
   }, [cartItems]);
 
   const deliveryCharge = form.district
@@ -294,34 +247,37 @@ export default function CheckoutPage() {
     : 0;
 
   const totalItems = useMemo(() => {
-    return cartItems.reduce((sum, item) => sum + getItemQuantity(item), 0);
+    return cartItems.reduce(
+      (sum, item) => sum + getItemQuantity(item),
+      0
+    );
   }, [cartItems]);
 
-  const total = Math.max(0, subtotal + deliveryCharge - discount);
+  // Coupon is not yet server-validated.
+  // Do not apply client-side discounts to real orders.
+  const discount = 0;
+
+  const total = subtotal + deliveryCharge;
 
   // ========================================
   // FORM HANDLERS
   // ========================================
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const handleChange = (event) => {
+    const { name, value } = event.target;
 
-    setForm((prev) => ({
-      ...prev,
+    setForm((previous) => ({
+      ...previous,
       [name]: value,
     }));
 
+    setSubmitError("");
+
     if (errors[name]) {
-      setErrors((prev) => ({
-        ...prev,
+      setErrors((previous) => ({
+        ...previous,
         [name]: "",
       }));
-    }
-
-    if (name === "couponCode") {
-      setCouponApplied(false);
-      setDiscount(0);
-      setCouponError("");
     }
   };
 
@@ -330,37 +286,20 @@ export default function CheckoutPage() {
   // ========================================
 
   const handleApplyCoupon = () => {
-    const code = form.couponCode.trim().toUpperCase();
-
-    setCouponError("");
-    setDiscount(0);
-    setCouponApplied(false);
+    const code = form.couponCode.trim();
 
     if (!code) {
-      setCouponError("Please enter a coupon code.");
+      setCouponMessage("Please enter a coupon code.");
       return;
     }
 
-    // Example coupon: VELOR10
-    if (code === "VELOR10") {
-      if (subtotal <= 0) {
-        setCouponError("Your cart is empty.");
-        return;
-      }
-
-      const couponDiscount = Math.round(subtotal * 0.1);
-
-      setDiscount(couponDiscount);
-      setCouponApplied(true);
-      setCouponError("");
-      return;
-    }
-
-    setCouponError("Invalid coupon code.");
+    setCouponMessage(
+      "Coupon discount is not yet enabled for server checkout."
+    );
   };
 
   // ========================================
-  // FORM VALIDATION
+  // VALIDATION
   // ========================================
 
   const validateForm = () => {
@@ -370,15 +309,21 @@ export default function CheckoutPage() {
       newErrors.fullName = "Full name is required.";
     }
 
-    if (!form.phone.trim()) {
+    const normalizedPhone = form.phone.replace(/\s/g, "");
+
+    if (!normalizedPhone) {
       newErrors.phone = "Phone number is required.";
     } else if (
-      !/^(?:\+?88)?01[3-9]\d{8}$/.test(form.phone.replace(/\s/g, ""))
+      !/^(?:\+?88)?01[3-9]\d{8}$/.test(normalizedPhone)
     ) {
-      newErrors.phone = "Enter a valid Bangladesh phone number.";
+      newErrors.phone =
+        "Enter a valid Bangladesh phone number.";
     }
 
-    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+    if (
+      form.email &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)
+    ) {
       newErrors.email = "Enter a valid email address.";
     }
 
@@ -390,20 +335,33 @@ export default function CheckoutPage() {
       newErrors.address = "Delivery address is required.";
     }
 
+    if (cartItems.length === 0) {
+      newErrors.cart = "Your cart is empty.";
+    }
+
+    // Product IDs must exist for backend product validation
+    for (const item of cartItems) {
+      if (!getProductId(item)) {
+        newErrors.cart =
+          "A product in your cart has an invalid product ID. Please remove it and add the product again.";
+        break;
+      }
+    }
+
     setErrors(newErrors);
 
     return Object.keys(newErrors).length === 0;
   };
 
   // ========================================
-  // QUANTITY HANDLERS
+  // QUANTITY
   // ========================================
 
   const updateQuantity = (itemIndex, newQuantity) => {
     if (newQuantity < 1) return;
 
-    setCartItems((prev) => {
-      const updated = prev.map((item, index) => {
+    setCartItems((previous) => {
+      const updated = previous.map((item, index) => {
         if (index !== itemIndex) return item;
 
         return {
@@ -423,9 +381,15 @@ export default function CheckoutPage() {
     });
   };
 
+  // ========================================
+  // REMOVE ITEM
+  // ========================================
+
   const removeItem = (itemIndex) => {
-    setCartItems((prev) => {
-      const updated = prev.filter((_, index) => index !== itemIndex);
+    setCartItems((previous) => {
+      const updated = previous.filter(
+        (_, index) => index !== itemIndex
+      );
 
       try {
         localStorage.setItem(CART_KEY, JSON.stringify(updated));
@@ -435,21 +399,18 @@ export default function CheckoutPage() {
 
       return updated;
     });
-
-    // Recheck coupon after removing an item
-    setCouponApplied(false);
-    setDiscount(0);
-    setCouponError("");
   };
 
   // ========================================
-  // PLACE ORDER
+  // PLACE ORDER - REAL BACKEND API
   // ========================================
 
-  const handlePlaceOrder = async (e) => {
-    e.preventDefault();
+  const handlePlaceOrder = async (event) => {
+    event.preventDefault();
 
-    if (cartItems.length === 0) return;
+    if (submitting) return;
+
+    setSubmitError("");
 
     if (!validateForm()) {
       window.scrollTo({
@@ -463,74 +424,81 @@ export default function CheckoutPage() {
     setSubmitting(true);
 
     try {
-      const orderNumber = `VEL-${Date.now().toString().slice(-8)}`;
-
-      const order = {
-        orderNumber,
-
+      // Build payload expected by backend
+      const payload = {
         customer: {
-          fullName: form.fullName.trim(),
+          name: form.fullName.trim(),
           phone: form.phone.trim(),
           email: form.email.trim(),
         },
 
         shippingAddress: {
-          district: form.district,
           address: form.address.trim(),
+          district: form.district,
+          city: form.district,
+          area: "",
+          postalCode: "",
         },
 
-        deliveryType: form.district === "Dhaka" ? "inside" : "outside",
-
-        deliveryCharge,
-        paymentMethod,
-
-        notes: form.notes.trim(),
-
-        couponCode: couponApplied ? form.couponCode.trim().toUpperCase() : "",
-
-        discount,
-
-        items: cartItems.map((item, index) => ({
-          productId:
-            item?.productId ||
-            item?.product?._id ||
-            item?._id ||
-            item?.id ||
-            null,
-
-          name: getItemName(item),
-          image: getItemImage(item),
-          price: getItemPrice(item),
+        items: cartItems.map((item) => ({
+          productId: getProductId(item),
           quantity: getItemQuantity(item),
           size: getItemSize(item),
           color: getItemColor(item),
-
-          lineTotal: getItemPrice(item) * getItemQuantity(item),
-
-          cartItemId: getCartItemId(item, index),
         })),
 
-        subtotal,
-        total,
-        status: "pending",
-        createdAt: new Date().toISOString(),
+        paymentMethod: "cod",
+
+        note: form.notes.trim(),
       };
 
-      // Save locally for now.
-      // Connect your backend order API here later.
+      // ========================================
+      // CALL BACKEND
+      // ========================================
 
-      const existingOrders = JSON.parse(
-        localStorage.getItem(ORDERS_KEY) || "[]",
+      const response = await fetch(
+        `${API_URL}/api/v1/orders`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
       );
 
-      existingOrders.unshift(order);
+      let result;
 
-      localStorage.setItem(ORDERS_KEY, JSON.stringify(existingOrders));
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("Invalid response from order server.");
+      }
 
-      setOrderInfo(order);
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.message || "Unable to place your order."
+        );
+      }
+
+      if (!result?.order) {
+        throw new Error(
+          "Order was created but server returned no order details."
+        );
+      }
+
+      // ========================================
+      // SUCCESS
+      // ========================================
+
+      const savedOrder = result.order;
+
+      setOrderInfo(savedOrder);
       setOrderComplete(true);
 
-      // Clear cart
+      // Clear cart only after confirmed backend success
       localStorage.removeItem(CART_KEY);
       setCartItems([]);
 
@@ -539,8 +507,18 @@ export default function CheckoutPage() {
         behavior: "smooth",
       });
     } catch (error) {
-      console.error("Order placement failed:", error);
-      alert("Something went wrong. Please try again.");
+      console.error("Order placement error:", error);
+
+      setSubmitError(
+        error?.message ||
+          "Something went wrong. Please try again."
+      );
+
+      // Cart is NOT cleared if order fails
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -550,7 +528,7 @@ export default function CheckoutPage() {
   // LOADING
   // ========================================
 
-  if (loading) {
+  if (loading || sessionPending) {
     return (
       <div className="min-h-screen bg-white">
         <div className="flex min-h-[70vh] items-center justify-center">
@@ -571,11 +549,44 @@ export default function CheckoutPage() {
   // ========================================
 
   if (orderComplete && orderInfo) {
+    const savedItems = orderInfo.items || [];
+    const pricing = orderInfo.pricing || {};
+
+    const savedSubtotal = Number(
+      pricing.subtotal ??
+        orderInfo.subtotal ??
+        0
+    );
+
+    const savedDelivery = Number(
+      pricing.deliveryCharge ??
+        orderInfo.deliveryCharge ??
+        0
+    );
+
+    const savedDiscount = Number(
+      pricing.discount ??
+        orderInfo.discount ??
+        0
+    );
+
+    const savedTotal = Number(
+      pricing.total ??
+        orderInfo.total ??
+        savedSubtotal + savedDelivery - savedDiscount
+    );
+
+    const orderCustomer = orderInfo.customer || {};
+    const orderAddress = orderInfo.shippingAddress || {};
+
     return (
       <div className="min-h-screen bg-[#f8f8f8]">
         <header className="border-b border-gray-200 bg-white">
           <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
-            <Link href="/" className="text-2xl font-black tracking-[0.2em]">
+            <Link
+              href="/"
+              className="text-2xl font-black tracking-[0.2em]"
+            >
               VELOR
             </Link>
 
@@ -589,7 +600,10 @@ export default function CheckoutPage() {
         <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:py-20">
           <div className="border border-gray-200 bg-white px-5 py-10 text-center sm:px-10">
             <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-50">
-              <CheckCircle2 size={42} className="text-green-600" />
+              <CheckCircle2
+                size={42}
+                className="text-green-600"
+              />
             </div>
 
             <p className="mt-6 text-xs font-semibold uppercase tracking-[0.25em] text-green-600">
@@ -601,15 +615,19 @@ export default function CheckoutPage() {
             </h1>
 
             <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-gray-500">
-              Your order has been placed successfully. We will contact you
-              shortly to confirm your delivery details.
+              Your order has been saved successfully. Our team
+              will contact you shortly to confirm your delivery.
             </p>
 
+            {/* ORDER NUMBER */}
+
             <div className="mt-8 border border-gray-200 bg-gray-50 p-5">
-              <p className="text-xs text-gray-500">Your Order Number</p>
+              <p className="text-xs text-gray-500">
+                Your Order Number
+              </p>
 
               <p className="mt-2 text-xl font-bold tracking-wider text-gray-900">
-                {orderInfo.orderNumber}
+                {orderInfo.orderNumber || "Order created"}
               </p>
 
               <p className="mt-2 text-xs text-gray-400">
@@ -625,70 +643,89 @@ export default function CheckoutPage() {
               </h2>
 
               <div className="mt-4 divide-y divide-gray-100 border-y border-gray-100">
-                {orderInfo.items.map((item, index) => (
-                  <div
-                    key={`${item.cartItemId}-${index}`}
-                    className="flex items-center gap-4 py-4"
-                  >
-                    <div className="h-16 w-16 shrink-0 overflow-hidden bg-gray-100">
-                      {item.image ? (
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center">
-                          <ShoppingBag size={20} className="text-gray-300" />
-                        </div>
-                      )}
-                    </div>
+                {savedItems.map((item, index) => {
+                  const image = getServerItemImage(item);
+                  const name = item.name || "Product";
+                  const quantity = Number(item.quantity || 1);
+                  const unitPrice = Number(
+                    item.unitPrice ?? item.price ?? 0
+                  );
+                  const lineTotal = Number(
+                    item.subtotal ??
+                      item.lineTotal ??
+                      unitPrice * quantity
+                  );
 
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-gray-900">
-                        {item.name}
+                  return (
+                    <div
+                      key={`${item.productId || item._id || index}-${index}`}
+                      className="flex items-center gap-4 py-4"
+                    >
+                      <div className="h-16 w-16 shrink-0 overflow-hidden bg-gray-100">
+                        {image ? (
+                          <img
+                            src={image}
+                            alt={name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <ShoppingBag
+                              size={20}
+                              className="text-gray-300"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-gray-900">
+                          {name}
+                        </p>
+
+                        <p className="mt-1 text-xs text-gray-500">
+                          Qty: {quantity}
+                          {item.size && ` · Size: ${item.size}`}
+                          {item.color && ` · Color: ${item.color}`}
+                        </p>
+                      </div>
+
+                      <p className="text-sm font-medium">
+                        {formatPrice(lineTotal)}
                       </p>
-
-                      <p className="mt-1 text-xs text-gray-500">
-                        Qty: {item.quantity}
-                        {item.size && ` · Size: ${item.size}`}
-                        {item.color && ` · Color: ${item.color}`}
-                      </p>
                     </div>
-
-                    <p className="text-sm font-medium">
-                      {formatPrice(item.lineTotal)}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
+
+              {/* TOTALS */}
 
               <div className="mt-5 space-y-3 text-sm">
                 <div className="flex justify-between text-gray-500">
                   <span>Subtotal</span>
-                  <span>{formatPrice(orderInfo.subtotal)}</span>
+                  <span>{formatPrice(savedSubtotal)}</span>
                 </div>
 
-                {orderInfo.discount > 0 && (
+                {savedDiscount > 0 && (
                   <div className="flex justify-between text-green-600">
                     <span>Discount</span>
-                    <span>-{formatPrice(orderInfo.discount)}</span>
+                    <span>-{formatPrice(savedDiscount)}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-gray-500">
                   <span>Delivery</span>
-                  <span>{formatPrice(orderInfo.deliveryCharge)}</span>
+                  <span>{formatPrice(savedDelivery)}</span>
                 </div>
 
                 <div className="flex justify-between border-t border-gray-200 pt-4 text-base font-semibold text-gray-900">
                   <span>Total</span>
-                  <span>{formatPrice(orderInfo.total)}</span>
+                  <span>{formatPrice(savedTotal)}</span>
                 </div>
               </div>
             </div>
 
-            {/* DELIVERY DETAILS */}
+            {/* DELIVERY INFORMATION */}
 
             <div className="mt-7 border border-gray-200 p-4 text-left">
               <div className="flex items-start gap-3">
@@ -700,19 +737,40 @@ export default function CheckoutPage() {
                   </p>
 
                   <p className="mt-1 text-xs leading-5 text-gray-500">
-                    {orderInfo.shippingAddress.address},{" "}
-                    {orderInfo.shippingAddress.district}
+                    {orderAddress.address},{" "}
+                    {orderAddress.area
+                      ? `${orderAddress.area}, `
+                      : ""}
+                    {orderAddress.district}
                   </p>
 
                   <p className="mt-2 text-xs text-gray-500">
-                    Contact: {orderInfo.customer.phone}
+                    Contact: {orderCustomer.phone}
                   </p>
 
-                  {orderInfo.customer.email && (
+                  {orderCustomer.email && (
                     <p className="mt-1 text-xs text-gray-500">
-                      Email: {orderInfo.customer.email}
+                      Email: {orderCustomer.email}
                     </p>
                   )}
+                </div>
+              </div>
+            </div>
+
+            {/* PAYMENT */}
+
+            <div className="mt-4 border border-gray-200 p-4 text-left">
+              <div className="flex items-center gap-3">
+                <CreditCard size={18} className="text-gray-500" />
+
+                <div>
+                  <p className="text-sm font-medium">
+                    Payment Method
+                  </p>
+
+                  <p className="mt-1 text-xs text-gray-500">
+                    Cash on Delivery
+                  </p>
                 </div>
               </div>
             </div>
@@ -750,7 +808,10 @@ export default function CheckoutPage() {
       <div className="min-h-screen bg-white">
         <header className="border-b border-gray-200">
           <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-            <Link href="/" className="text-2xl font-black tracking-[0.2em]">
+            <Link
+              href="/"
+              className="text-2xl font-black tracking-[0.2em]"
+            >
               VELOR
             </Link>
           </div>
@@ -767,8 +828,8 @@ export default function CheckoutPage() {
             </h1>
 
             <p className="mt-3 text-sm leading-6 text-gray-500">
-              Looks like you haven't added anything to your cart yet. Explore
-              our collection and find something you love.
+              Looks like you haven't added anything to your cart
+              yet. Explore our collection and find something you love.
             </p>
 
             <Link
@@ -785,16 +846,20 @@ export default function CheckoutPage() {
   }
 
   // ========================================
-  // CHECKOUT PAGE
+  // CHECKOUT UI
   // ========================================
 
   return (
     <div className="min-h-screen bg-[#f8f8f8] text-gray-900">
+
       {/* HEADER */}
 
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
-          <Link href="/" className="text-2xl font-black tracking-[0.2em]">
+          <Link
+            href="/"
+            className="text-2xl font-black tracking-[0.2em]"
+          >
             VELOR
           </Link>
 
@@ -806,7 +871,10 @@ export default function CheckoutPage() {
           <div className="flex items-center gap-4">
             {user ? (
               <div className="hidden max-w-[180px] text-right sm:block">
-                <p className="text-xs font-medium text-gray-800">Signed in</p>
+                <p className="text-xs font-medium text-gray-800">
+                  Signed in
+                </p>
+
                 <p className="truncate text-[10px] text-gray-500">
                   {user.email}
                 </p>
@@ -826,7 +894,9 @@ export default function CheckoutPage() {
               className="flex items-center gap-1.5 text-xs text-gray-500 transition hover:text-black"
             >
               <ArrowLeft size={15} />
-              <span className="hidden sm:inline">Continue Shopping</span>
+              <span className="hidden sm:inline">
+                Continue Shopping
+              </span>
             </Link>
           </div>
         </div>
@@ -854,7 +924,9 @@ export default function CheckoutPage() {
                 2
               </span>
 
-              <span className="text-xs text-gray-400">Confirmation</span>
+              <span className="text-xs text-gray-400">
+                Confirmation
+              </span>
             </div>
           </div>
         </div>
@@ -865,9 +937,31 @@ export default function CheckoutPage() {
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
         <form onSubmit={handlePlaceOrder}>
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_400px] lg:gap-10">
+
             {/* LEFT COLUMN */}
 
             <div className="space-y-6">
+
+              {/* ERROR MESSAGE */}
+
+              {submitError && (
+                <div className="border border-red-200 bg-red-50 p-4">
+                  <p className="text-sm font-medium text-red-700">
+                    Order could not be placed
+                  </p>
+
+                  <p className="mt-1 text-xs leading-5 text-red-600">
+                    {submitError}
+                  </p>
+                </div>
+              )}
+
+              {errors.cart && (
+                <div className="border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+                  {errors.cart}
+                </div>
+              )}
+
               {/* CONTACT INFORMATION */}
 
               <section className="border border-gray-200 bg-white">
@@ -888,6 +982,7 @@ export default function CheckoutPage() {
                 </div>
 
                 <div className="space-y-4 p-5 sm:p-7">
+
                   {/* EMAIL */}
 
                   <div>
@@ -935,7 +1030,7 @@ export default function CheckoutPage() {
                     )}
                   </div>
 
-                  {/* FULL NAME */}
+                  {/* NAME */}
 
                   <FormField
                     label="Full Name"
@@ -972,7 +1067,9 @@ export default function CheckoutPage() {
                   </div>
 
                   <div>
-                    <h2 className="text-sm font-semibold">Delivery Address</h2>
+                    <h2 className="text-sm font-semibold">
+                      Delivery Address
+                    </h2>
 
                     <p className="mt-1 text-xs text-gray-400">
                       Where should we deliver your order?
@@ -981,6 +1078,7 @@ export default function CheckoutPage() {
                 </div>
 
                 <div className="space-y-4 p-5 sm:p-7">
+
                   {/* DISTRICT */}
 
                   <div>
@@ -999,13 +1097,24 @@ export default function CheckoutPage() {
                         value={form.district}
                         onChange={handleChange}
                         className={`w-full appearance-none border bg-white px-3.5 py-3 text-sm outline-none transition focus:border-black ${
-                          errors.district ? "border-red-400" : "border-gray-200"
-                        } ${form.district ? "text-gray-900" : "text-gray-400"}`}
+                          errors.district
+                            ? "border-red-400"
+                            : "border-gray-200"
+                        } ${
+                          form.district
+                            ? "text-gray-900"
+                            : "text-gray-400"
+                        }`}
                       >
-                        <option value="">Select your district</option>
+                        <option value="">
+                          Select your district
+                        </option>
 
                         {DISTRICTS.map((district) => (
-                          <option key={district} value={district}>
+                          <option
+                            key={district}
+                            value={district}
+                          >
                             {district}
                           </option>
                         ))}
@@ -1022,8 +1131,6 @@ export default function CheckoutPage() {
                         {errors.district}
                       </p>
                     )}
-
-                    {/* AUTOMATIC DELIVERY CHARGE */}
 
                     {form.district && (
                       <div className="mt-3 flex items-center justify-between border border-gray-100 bg-gray-50 px-4 py-3">
@@ -1076,7 +1183,7 @@ export default function CheckoutPage() {
                 </div>
               </section>
 
-              {/* DELIVERY METHOD */}
+              {/* SHIPPING */}
 
               <section className="border border-gray-200 bg-white">
                 <div className="flex items-center gap-3 border-b border-gray-100 px-5 py-5 sm:px-7">
@@ -1085,7 +1192,9 @@ export default function CheckoutPage() {
                   </div>
 
                   <div>
-                    <h2 className="text-sm font-semibold">Shipping Method</h2>
+                    <h2 className="text-sm font-semibold">
+                      Shipping Method
+                    </h2>
 
                     <p className="mt-1 text-xs text-gray-400">
                       Based on your selected district
@@ -1100,7 +1209,9 @@ export default function CheckoutPage() {
                     </div>
 
                     <div className="flex-1">
-                      <p className="text-sm font-medium">Standard Delivery</p>
+                      <p className="text-sm font-medium">
+                        Standard Delivery
+                      </p>
 
                       <p className="mt-1 text-xs text-gray-500">
                         {form.district
@@ -1112,7 +1223,9 @@ export default function CheckoutPage() {
                     </div>
 
                     <p className="text-sm font-semibold">
-                      {form.district ? formatPrice(deliveryCharge) : "--"}
+                      {form.district
+                        ? formatPrice(deliveryCharge)
+                        : "--"}
                     </p>
                   </div>
                 </div>
@@ -1127,7 +1240,9 @@ export default function CheckoutPage() {
                   </div>
 
                   <div>
-                    <h2 className="text-sm font-semibold">Payment Method</h2>
+                    <h2 className="text-sm font-semibold">
+                      Payment Method
+                    </h2>
 
                     <p className="mt-1 text-xs text-gray-400">
                       Choose your preferred payment option
@@ -1150,7 +1265,9 @@ export default function CheckoutPage() {
                     </div>
 
                     <div className="flex-1">
-                      <p className="text-sm font-semibold">Cash on Delivery</p>
+                      <p className="text-sm font-semibold">
+                        Cash on Delivery
+                      </p>
 
                       <p className="mt-1 text-xs text-gray-500">
                         Pay when your order arrives
@@ -1169,26 +1286,35 @@ export default function CheckoutPage() {
                   </button>
 
                   <div className="mt-4 flex items-start gap-2 text-xs leading-5 text-gray-400">
-                    <ShieldCheck size={16} className="mt-0.5 shrink-0" />
+                    <ShieldCheck
+                      size={16}
+                      className="mt-0.5 shrink-0"
+                    />
 
                     <p>
-                      Your order details are kept secure. You will pay the total
-                      amount to the delivery person when your package arrives.
+                      You will pay the total amount to the delivery
+                      person when your package arrives.
                     </p>
                   </div>
                 </div>
               </section>
             </div>
 
-            {/* RIGHT COLUMN: ORDER SUMMARY */}
+            {/* RIGHT COLUMN */}
 
             <aside className="h-fit lg:sticky lg:top-6">
               <section className="border border-gray-200 bg-white">
+
+                {/* SUMMARY HEADER */}
+
                 <div className="flex items-center justify-between border-b border-gray-100 px-5 py-5">
-                  <h2 className="text-sm font-semibold">Order Summary</h2>
+                  <h2 className="text-sm font-semibold">
+                    Order Summary
+                  </h2>
 
                   <span className="text-xs text-gray-400">
-                    {totalItems} {totalItems === 1 ? "item" : "items"}
+                    {totalItems}{" "}
+                    {totalItems === 1 ? "item" : "items"}
                   </span>
                 </div>
 
@@ -1231,7 +1357,7 @@ export default function CheckoutPage() {
                           </span>
                         </div>
 
-                        {/* PRODUCT DETAILS */}
+                        {/* DETAILS */}
 
                         <div className="min-w-0 flex-1">
                           <p className="line-clamp-2 text-xs font-medium leading-5 text-gray-900">
@@ -1257,7 +1383,10 @@ export default function CheckoutPage() {
                               <button
                                 type="button"
                                 onClick={() =>
-                                  updateQuantity(index, quantity - 1)
+                                  updateQuantity(
+                                    index,
+                                    quantity - 1
+                                  )
                                 }
                                 disabled={quantity <= 1}
                                 className="flex h-7 w-7 items-center justify-center text-gray-500 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-30"
@@ -1273,7 +1402,10 @@ export default function CheckoutPage() {
                               <button
                                 type="button"
                                 onClick={() =>
-                                  updateQuantity(index, quantity + 1)
+                                  updateQuantity(
+                                    index,
+                                    quantity + 1
+                                  )
                                 }
                                 className="flex h-7 w-7 items-center justify-center text-gray-500 transition hover:bg-gray-50"
                                 aria-label="Increase quantity"
@@ -1293,7 +1425,7 @@ export default function CheckoutPage() {
                           </div>
                         </div>
 
-                        {/* LINE TOTAL */}
+                        {/* ITEM TOTAL */}
 
                         <div className="text-right">
                           <p className="text-xs font-semibold">
@@ -1335,25 +1467,21 @@ export default function CheckoutPage() {
                     <button
                       type="button"
                       onClick={handleApplyCoupon}
-                      disabled={couponApplied}
-                      className="border border-black bg-black px-4 text-xs font-semibold text-white transition hover:bg-gray-800 disabled:opacity-50"
+                      className="border border-black bg-black px-4 text-xs font-semibold text-white transition hover:bg-gray-800"
                     >
-                      {couponApplied ? "Applied" : "Apply"}
+                      Apply
                     </button>
                   </div>
 
-                  {couponApplied && (
-                    <p className="mt-2 text-xs text-green-600">
-                      Coupon applied successfully! 10% discount.
+                  {couponMessage && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      {couponMessage}
                     </p>
                   )}
 
-                  {couponError && (
-                    <p className="mt-2 text-xs text-red-500">{couponError}</p>
-                  )}
-
                   <p className="mt-2 text-[10px] text-gray-400">
-                    Demo coupon: VELOR10 (10% off)
+                    Coupon discounts will be available once server-side
+                    coupon validation is enabled.
                   </p>
                 </div>
 
@@ -1365,13 +1493,6 @@ export default function CheckoutPage() {
                       <span>Subtotal</span>
                       <span>{formatPrice(subtotal)}</span>
                     </div>
-
-                    {discount > 0 && (
-                      <div className="flex justify-between text-green-600">
-                        <span>Discount</span>
-                        <span>-{formatPrice(discount)}</span>
-                      </div>
-                    )}
 
                     <div className="flex justify-between text-gray-500">
                       <span>Delivery Fee</span>
@@ -1393,14 +1514,16 @@ export default function CheckoutPage() {
                   <button
                     type="submit"
                     disabled={
-                      submitting || cartItems.length === 0 || !form.district
+                      submitting ||
+                      cartItems.length === 0 ||
+                      !form.district
                     }
                     className="mt-6 flex w-full items-center justify-center gap-2 bg-black px-5 py-4 text-xs font-semibold uppercase tracking-[0.15em] text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {submitting ? (
                       <>
                         <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                        Processing...
+                        Saving Order...
                       </>
                     ) : (
                       <>
@@ -1425,9 +1548,15 @@ export default function CheckoutPage() {
                   text="Secure Order"
                 />
 
-                <TrustBadge icon={<Truck size={16} />} text="Fast Delivery" />
+                <TrustBadge
+                  icon={<Truck size={16} />}
+                  text="Fast Delivery"
+                />
 
-                <TrustBadge icon={<CheckCircle2 size={16} />} text="Quality" />
+                <TrustBadge
+                  icon={<CheckCircle2 size={16} />}
+                  text="Quality"
+                />
               </div>
             </aside>
           </div>
@@ -1438,15 +1567,22 @@ export default function CheckoutPage() {
         <footer className="mt-12 border-t border-gray-200 pt-6">
           <div className="flex flex-col items-center justify-between gap-3 text-[10px] text-gray-400 sm:flex-row">
             <p>
-              © {new Date().getFullYear()} VELOR OUTFITS. All rights reserved.
+              © {new Date().getFullYear()} VELOR OUTFITS.
+              All rights reserved.
             </p>
 
             <div className="flex items-center gap-4">
-              <Link href="/privacy-policy">Privacy Policy</Link>
+              <Link href="/privacy-policy">
+                Privacy Policy
+              </Link>
 
-              <Link href="/terms">Terms & Conditions</Link>
+              <Link href="/terms">
+                Terms & Conditions
+              </Link>
 
-              <Link href="/return-policy">Return Policy</Link>
+              <Link href="/return-policy">
+                Return Policy
+              </Link>
             </div>
           </div>
         </footer>
@@ -1456,7 +1592,7 @@ export default function CheckoutPage() {
 }
 
 // ========================================
-// FORM FIELD COMPONENT
+// FORM FIELD
 // ========================================
 
 function FormField({
@@ -1482,7 +1618,9 @@ function FormField({
         className="mb-2 block text-xs font-medium text-gray-700"
       >
         {label}
-        {required && <span className="ml-1 text-red-500">*</span>}
+        {required && (
+          <span className="ml-1 text-red-500">*</span>
+        )}
       </label>
 
       <div className="relative">
@@ -1515,7 +1653,11 @@ function FormField({
         )}
       </div>
 
-      {error && <p className="mt-1.5 text-[11px] text-red-500">{error}</p>}
+      {error && (
+        <p className="mt-1.5 text-[11px] text-red-500">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -1529,7 +1671,9 @@ function TrustBadge({ icon, text }) {
     <div className="flex flex-col items-center justify-center gap-2 border border-gray-200 bg-white py-4">
       <span className="text-gray-500">{icon}</span>
 
-      <span className="text-[9px] font-medium text-gray-500">{text}</span>
+      <span className="text-[9px] font-medium text-gray-500">
+        {text}
+      </span>
     </div>
   );
 }
