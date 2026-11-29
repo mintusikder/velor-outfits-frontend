@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +14,6 @@ import {
   X,
   ChevronDown,
   User,
-  Package,
   LogOut,
   LoaderCircle,
   LayoutDashboard,
@@ -23,12 +23,29 @@ import {
 import { useSession } from "@/lib/auth-client";
 import { logoutUser } from "@/features/auth/auth-actions";
 
+// ========================================
+// NAVIGATION CONFIG
+// ========================================
+
+const categoryLinks = [
+  { label: "All Products", href: "/products" },
+  { label: "Shirts", href: "/category/shirts" },
+  { label: "Pants", href: "/category/pants" },
+  { label: "T-Shirts", href: "/category/t-shirts" },
+  { label: "Shorts", href: "/category/shorts" },
+  { label: "Hoodies", href: "/category/hoodies" },
+  { label: "Jackets", href: "/category/jackets" },
+];
+
 const links = [
-  { label: "Shop", href: "/shirts" },
   { label: "New Arrivals", href: "/new-arrivals" },
   { label: "Collections", href: "/collections" },
   { label: "About", href: "/about" },
 ];
+
+// ========================================
+// ANIMATION
+// ========================================
 
 const menuVariants = {
   hidden: { opacity: 0, y: -12 },
@@ -53,26 +70,31 @@ const linkVariants = {
   },
 };
 
+// ========================================
+// NAVBAR
+// ========================================
+
 export default function Navbar() {
   const router = useRouter();
 
-  // Better Auth session
   const { data: session, isPending } = useSession();
   const user = session?.user;
 
-  // UI states
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [logoutError, setLogoutError] = useState("");
 
   const accountRef = useRef(null);
+  const shopRef = useRef(null);
 
-  // ---------------------------------------------
+  // ========================================
   // ROLE BASED DASHBOARD ROUTING
-  // ---------------------------------------------
+  // ========================================
 
-  const dashboardPath = user?.role === "admin" ? "/admin" : "/dashboard";
+  const dashboardPath =
+    user?.role === "admin" ? "/admin" : "/dashboard";
 
   const handleDashboardClick = () => {
     if (isPending) return;
@@ -82,21 +104,28 @@ export default function Navbar() {
       return;
     }
 
-    setAccountOpen(false);
-    setMenuOpen(false);
-
+    closeMenus();
     router.push(dashboardPath);
   };
 
-  // ---------------------------------------------
-  // CLOSE MENUS WITH ESCAPE
-  // ---------------------------------------------
+  // ========================================
+  // CLOSE MENUS
+  // ========================================
+
+  const closeMenus = () => {
+    setMenuOpen(false);
+    setAccountOpen(false);
+    setShopOpen(false);
+  };
+
+  // ========================================
+  // ESCAPE KEY
+  // ========================================
 
   useEffect(() => {
     const handleEscape = (event) => {
       if (event.key === "Escape") {
-        setMenuOpen(false);
-        setAccountOpen(false);
+        closeMenus();
       }
     };
 
@@ -107,14 +136,24 @@ export default function Navbar() {
     };
   }, []);
 
-  // ---------------------------------------------
-  // CLOSE DROPDOWN WHEN CLICKING OUTSIDE
-  // ---------------------------------------------
+  // ========================================
+  // CLICK OUTSIDE
+  // ========================================
 
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (accountRef.current && !accountRef.current.contains(event.target)) {
+      if (
+        accountRef.current &&
+        !accountRef.current.contains(event.target)
+      ) {
         setAccountOpen(false);
+      }
+
+      if (
+        shopRef.current &&
+        !shopRef.current.contains(event.target)
+      ) {
+        setShopOpen(false);
       }
     };
 
@@ -125,9 +164,9 @@ export default function Navbar() {
     };
   }, []);
 
-  // ---------------------------------------------
+  // ========================================
   // MOBILE BODY SCROLL LOCK
-  // ---------------------------------------------
+  // ========================================
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -139,9 +178,9 @@ export default function Navbar() {
     };
   }, [menuOpen]);
 
-  // ---------------------------------------------
+  // ========================================
   // LOGOUT
-  // ---------------------------------------------
+  // ========================================
 
   const handleLogout = async () => {
     try {
@@ -154,23 +193,24 @@ export default function Navbar() {
         throw new Error(result.error.message || "Logout failed");
       }
 
-      setAccountOpen(false);
-      setMenuOpen(false);
+      closeMenus();
 
       router.push("/");
       router.refresh();
     } catch (error) {
       console.error("Logout error:", error);
 
-      setLogoutError(error.message || "Unable to logout. Please try again.");
+      setLogoutError(
+        error.message || "Unable to logout. Please try again."
+      );
     } finally {
       setLogoutLoading(false);
     }
   };
 
-  // ---------------------------------------------
+  // ========================================
   // USER INITIALS
-  // ---------------------------------------------
+  // ========================================
 
   const userInitials = user?.name
     ? user.name
@@ -182,25 +222,90 @@ export default function Navbar() {
         .toUpperCase()
     : "U";
 
-  // ---------------------------------------------
-  // CLOSE ALL NAVIGATION
-  // ---------------------------------------------
-
-  const closeMenus = () => {
-    setMenuOpen(false);
-    setAccountOpen(false);
-  };
+  // ========================================
+  // RENDER
+  // ========================================
 
   return (
     <nav className="relative z-50 border-b border-white/15 bg-[#087BC1] text-white">
-      {/* =========================================
+
+      {/* =====================================
           MAIN NAVBAR
-      ========================================== */}
+      ====================================== */}
 
       <div className="relative mx-auto flex h-[64px] max-w-[1440px] items-center justify-between px-3 sm:h-[76px] sm:px-5 md:px-10">
-        {/* Desktop Links */}
+
+        {/* DESKTOP NAVIGATION */}
 
         <div className="hidden items-center gap-7 lg:flex">
+
+          {/* SHOP DROPDOWN */}
+
+          <div ref={shopRef} className="relative">
+            <div className="flex items-center gap-1">
+
+              {/* Shop = All Products */}
+
+              <Link
+                href="/products"
+                className="text-[11px] font-bold uppercase tracking-wider text-white/90 transition hover:text-[#FFE500]"
+              >
+                Shop
+              </Link>
+
+              {/* Dropdown Toggle */}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShopOpen((prev) => !prev);
+                  setAccountOpen(false);
+                }}
+                aria-label="Toggle shop categories"
+                aria-expanded={shopOpen}
+                className="flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-white/10 hover:text-[#FFE500]"
+              >
+                <ChevronDown
+                  size={14}
+                  className={`transition-transform ${
+                    shopOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* SHOP DROPDOWN MENU */}
+
+            <AnimatePresence>
+              {shopOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  transition={{ duration: 0.18 }}
+                  className="absolute left-0 top-full mt-3 w-56 overflow-hidden rounded-xl border border-gray-100 bg-white py-2 text-[#171715] shadow-xl"
+                >
+                  {categoryLinks.map((category, index) => (
+                    <Link
+                      key={category.href}
+                      href={category.href}
+                      onClick={() => setShopOpen(false)}
+                      className={`block px-4 py-3 text-xs transition hover:bg-gray-50 hover:text-[#087BC1] ${
+                        index === 0
+                          ? "font-bold"
+                          : "font-medium"
+                      }`}
+                    >
+                      {category.label}
+                    </Link>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* OTHER DESKTOP LINKS */}
+
           {links.map((link) => (
             <Link
               key={link.label}
@@ -212,13 +317,14 @@ export default function Navbar() {
           ))}
         </div>
 
-        {/* Mobile Menu Button */}
+        {/* MOBILE MENU BUTTON */}
 
         <button
           type="button"
           onClick={() => {
             setMenuOpen((prev) => !prev);
             setAccountOpen(false);
+            setShopOpen(false);
           }}
           className="relative z-[60] flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/10 lg:hidden"
           aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -268,7 +374,8 @@ export default function Navbar() {
         {/* RIGHT SIDE ICONS */}
 
         <div className="flex shrink-0 items-center gap-2.5 sm:gap-4">
-          {/* Search */}
+
+          {/* SEARCH */}
 
           <button
             type="button"
@@ -278,12 +385,11 @@ export default function Navbar() {
             <Search size={18} />
           </button>
 
-          {/* =====================================
-              ACCOUNT / PROFILE
-          ====================================== */}
+          {/* ACCOUNT */}
 
           <div ref={accountRef} className="relative flex items-center">
-            {/* Loading */}
+
+            {/* LOADING */}
 
             {isPending ? (
               <div className="flex h-9 w-9 items-center justify-center">
@@ -291,9 +397,7 @@ export default function Navbar() {
               </div>
             ) : user ? (
               <>
-                {/* PROFILE BUTTON
-                    Click = role-based dashboard
-                */}
+                {/* PROFILE BUTTON */}
 
                 <button
                   type="button"
@@ -306,8 +410,6 @@ export default function Navbar() {
                   }
                   className="flex items-center gap-1 rounded-full transition hover:text-[#FFE500] sm:gap-1.5"
                 >
-                  {/* Avatar */}
-
                   <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-white/30 bg-white text-[11px] font-bold text-[#087BC1] sm:h-9 sm:w-9 sm:text-xs">
                     {user.image ? (
                       <img
@@ -320,20 +422,19 @@ export default function Navbar() {
                     )}
                   </span>
 
-                  {/* Name */}
-
                   <span className="hidden max-w-[100px] truncate text-xs font-semibold sm:block">
                     {user.name?.split(" ")[0]}
                   </span>
                 </button>
 
-                {/* DROPDOWN ARROW BUTTON */}
+                {/* ACCOUNT DROPDOWN TOGGLE */}
 
                 <button
                   type="button"
                   onClick={() => {
                     setAccountOpen((prev) => !prev);
                     setMenuOpen(false);
+                    setShopOpen(false);
                   }}
                   aria-label="Open account menu"
                   aria-expanded={accountOpen}
@@ -370,7 +471,8 @@ export default function Navbar() {
                       transition={{ duration: 0.18 }}
                       className="absolute right-0 top-full mt-2 w-[min(280px,calc(100vw-16px))] overflow-hidden rounded-xl border border-gray-100 bg-white text-[#171715] shadow-xl sm:mt-3"
                     >
-                      {/* User Information */}
+
+                      {/* USER INFORMATION */}
 
                       <div className="border-b border-gray-100 px-4 py-3.5">
                         <p className="truncate text-sm font-semibold">
@@ -380,8 +482,6 @@ export default function Navbar() {
                         <p className="mt-1 truncate text-xs text-gray-500">
                           {user.email}
                         </p>
-
-                        {/* Role badge */}
 
                         <span
                           className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${
@@ -396,14 +496,17 @@ export default function Navbar() {
                             <User size={12} />
                           )}
 
-                          {user.role === "admin" ? "Administrator" : "Customer"}
+                          {user.role === "admin"
+                            ? "Administrator"
+                            : "Customer"}
                         </span>
                       </div>
 
-                      {/* Account Links */}
+                      {/* ACCOUNT LINKS */}
 
                       <div className="p-2">
-                        {/* Dashboard */}
+
+                        {/* DASHBOARD */}
 
                         <button
                           type="button"
@@ -420,32 +523,38 @@ export default function Navbar() {
                             : "My Dashboard"}
                         </button>
 
-                        {/* Profile */}
+                        {/* PROFILE */}
 
                         <Link
                           href="/profile"
-                          onClick={() => setAccountOpen(false)}
+                          onClick={closeMenus}
                           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition hover:bg-gray-50"
                         >
-                          <User size={17} className="text-gray-500" />
+                          <User
+                            size={17}
+                            className="text-gray-500"
+                          />
                           My Profile
                         </Link>
 
-                        {/* Orders */}
+                        {/* MY ORDERS */}
 
-                        {user?.role !== "admin" && (
+                        {user.role !== "admin" && (
                           <Link
                             href="/my-orders"
-                            onClick={closeDropdown}
-                            className="..."
+                            onClick={closeMenus}
+                            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition hover:bg-gray-50"
                           >
-                            <ShoppingBag size={16} />
-                            <span>My Orders</span>
+                            <ShoppingBag
+                              size={17}
+                              className="text-gray-500"
+                            />
+                            My Orders
                           </Link>
                         )}
                       </div>
 
-                      {/* Logout */}
+                      {/* LOGOUT */}
 
                       <div className="border-t border-gray-100 p-2">
                         <button
@@ -455,12 +564,17 @@ export default function Navbar() {
                           className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-60"
                         >
                           {logoutLoading ? (
-                            <LoaderCircle size={17} className="animate-spin" />
+                            <LoaderCircle
+                              size={17}
+                              className="animate-spin"
+                            />
                           ) : (
                             <LogOut size={17} />
                           )}
 
-                          {logoutLoading ? "Logging out..." : "Logout"}
+                          {logoutLoading
+                            ? "Logging out..."
+                            : "Logout"}
                         </button>
                       </div>
                     </motion.div>
@@ -472,6 +586,7 @@ export default function Navbar() {
 
               <Link
                 href="/login"
+                onClick={closeMenus}
                 aria-label="Login"
                 className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/10 hover:text-[#FFE500]"
               >
@@ -492,9 +607,9 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* =========================================
+      {/* =====================================
           LOGOUT ERROR
-      ========================================== */}
+      ====================================== */}
 
       {logoutError && (
         <div className="absolute right-3 top-full z-[70] mt-2 max-w-[calc(100vw-24px)] rounded-lg bg-red-600 px-4 py-2 text-xs text-white shadow-lg sm:right-4">
@@ -502,9 +617,9 @@ export default function Navbar() {
         </div>
       )}
 
-      {/* =========================================
+      {/* =====================================
           MOBILE BACKDROP
-      ========================================== */}
+      ====================================== */}
 
       <AnimatePresence>
         {menuOpen && (
@@ -520,9 +635,9 @@ export default function Navbar() {
         )}
       </AnimatePresence>
 
-      {/* =========================================
+      {/* =====================================
           MOBILE MENU
-      ========================================== */}
+      ====================================== */}
 
       <AnimatePresence>
         {menuOpen && (
@@ -541,7 +656,8 @@ export default function Navbar() {
             className="absolute left-0 top-full z-50 w-full overflow-hidden lg:hidden"
           >
             <div className="border-t border-white/10 bg-[#075F99] px-4 pb-6 pt-5 shadow-2xl sm:px-6 sm:pb-8 sm:pt-6">
-              {/* Menu Heading */}
+
+              {/* MENU HEADING */}
 
               <div className="mb-4 flex items-center justify-between sm:mb-6">
                 <p className="text-[9px] font-bold uppercase tracking-[0.3em] text-[#FFE500] sm:text-[10px]">
@@ -549,11 +665,11 @@ export default function Navbar() {
                 </p>
 
                 <span className="text-[9px] tracking-widest text-white/50 sm:text-[10px]">
-                  01 — 04
+                  SHOP COLLECTIONS
                 </span>
               </div>
 
-              {/* Navigation Links */}
+              {/* MOBILE NAVIGATION */}
 
               <motion.div
                 variants={menuVariants}
@@ -562,6 +678,56 @@ export default function Navbar() {
                 exit="exit"
                 className="flex flex-col"
               >
+
+                {/* SHOP / ALL PRODUCTS */}
+
+                <motion.div
+                  variants={linkVariants}
+                  className="border-b border-white/10"
+                >
+                  <Link
+                    href="/products"
+                    onClick={closeMenus}
+                    className="group flex items-center justify-between py-3.5 sm:py-4"
+                  >
+                    <span className="text-lg font-bold uppercase tracking-wide transition group-hover:text-[#FFE500] sm:text-xl">
+                      Shop All Products
+                    </span>
+
+                    <span className="text-xs text-white/40 transition group-hover:translate-x-1 group-hover:text-[#FFE500]">
+                      →
+                    </span>
+                  </Link>
+                </motion.div>
+
+                {/* CATEGORY LINKS */}
+
+                {categoryLinks
+                  .filter((category) => category.href !== "/products")
+                  .map((category) => (
+                    <motion.div
+                      key={category.href}
+                      variants={linkVariants}
+                      className="border-b border-white/10"
+                    >
+                      <Link
+                        href={category.href}
+                        onClick={closeMenus}
+                        className="group flex items-center justify-between py-3 sm:py-3.5"
+                      >
+                        <span className="text-sm font-semibold uppercase tracking-wide transition group-hover:text-[#FFE500] sm:text-base">
+                          {category.label}
+                        </span>
+
+                        <span className="text-xs text-white/40 transition group-hover:translate-x-1 group-hover:text-[#FFE500]">
+                          →
+                        </span>
+                      </Link>
+                    </motion.div>
+                  ))}
+
+                {/* OTHER NAV LINKS */}
+
                 {links.map((link) => (
                   <motion.div
                     key={link.label}
@@ -570,7 +736,7 @@ export default function Navbar() {
                   >
                     <Link
                       href={link.href}
-                      onClick={() => setMenuOpen(false)}
+                      onClick={closeMenus}
                       className="group flex items-center justify-between py-3.5 sm:py-4"
                     >
                       <span className="text-lg font-bold uppercase tracking-wide transition group-hover:text-[#FFE500] sm:text-xl">
@@ -588,7 +754,8 @@ export default function Navbar() {
               {/* MOBILE ACCOUNT SECTION */}
 
               <div className="mt-5 border-t border-white/10 pt-4 sm:mt-6 sm:pt-5">
-                {/* Loading */}
+
+                {/* LOADING */}
 
                 {isPending ? (
                   <div className="flex items-center gap-2 text-sm text-white/70">
@@ -597,7 +764,8 @@ export default function Navbar() {
                   </div>
                 ) : user ? (
                   <div className="space-y-2.5">
-                    {/* User Info */}
+
+                    {/* USER INFO */}
 
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-xs font-bold text-[#087BC1] sm:h-10 sm:w-10 sm:text-sm">
@@ -623,7 +791,7 @@ export default function Navbar() {
                       </div>
                     </div>
 
-                    {/* Role Based Dashboard */}
+                    {/* DASHBOARD */}
 
                     <button
                       type="button"
@@ -637,31 +805,31 @@ export default function Navbar() {
                         : "My Dashboard"}
                     </button>
 
-                    {/* My Profile */}
+                    {/* PROFILE */}
 
                     <Link
                       href="/profile"
-                      onClick={() => setMenuOpen(false)}
+                      onClick={closeMenus}
                       className="flex items-center gap-2 py-2 text-xs transition hover:text-[#FFE500] sm:text-sm"
                     >
                       <User size={15} />
                       My Profile
                     </Link>
 
-                    {/* My Orders */}
+                    {/* ORDERS */}
 
-                    {user?.role !== "admin" && (
+                    {user.role !== "admin" && (
                       <Link
                         href="/my-orders"
-                        onClick={closeDropdown}
-                        className="..."
+                        onClick={closeMenus}
+                        className="flex items-center gap-2 py-2 text-xs transition hover:text-[#FFE500] sm:text-sm"
                       >
-                        <ShoppingBag size={16} />
-                        <span>My Orders</span>
+                        <ShoppingBag size={15} />
+                        My Orders
                       </Link>
                     )}
 
-                    {/* Logout */}
+                    {/* LOGOUT */}
 
                     <button
                       type="button"
@@ -675,7 +843,9 @@ export default function Navbar() {
                         <LogOut size={15} />
                       )}
 
-                      {logoutLoading ? "Logging out..." : "Logout"}
+                      {logoutLoading
+                        ? "Logging out..."
+                        : "Logout"}
                     </button>
                   </div>
                 ) : (
@@ -684,7 +854,7 @@ export default function Navbar() {
                   <div className="flex gap-2.5 sm:gap-3">
                     <Link
                       href="/login"
-                      onClick={() => setMenuOpen(false)}
+                      onClick={closeMenus}
                       className="flex-1 rounded-lg border border-white/30 py-2.5 text-center text-xs font-semibold transition hover:bg-white/10 sm:py-3 sm:text-sm"
                     >
                       Login
@@ -692,7 +862,7 @@ export default function Navbar() {
 
                     <Link
                       href="/register"
-                      onClick={() => setMenuOpen(false)}
+                      onClick={closeMenus}
                       className="flex-1 rounded-lg bg-[#FFE500] py-2.5 text-center text-xs font-semibold text-[#171715] transition hover:bg-yellow-300 sm:py-3 sm:text-sm"
                     >
                       Register
@@ -701,7 +871,7 @@ export default function Navbar() {
                 )}
               </div>
 
-              {/* Bottom Text */}
+              {/* BOTTOM TEXT */}
 
               <div className="mt-5 flex items-center justify-between sm:mt-6">
                 <p className="text-[8px] font-semibold uppercase tracking-[0.15em] text-white/40 sm:text-[9px] sm:tracking-[0.2em]">
