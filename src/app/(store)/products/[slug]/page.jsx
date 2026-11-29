@@ -1025,7 +1025,7 @@ export default function ProductDetailsPage() {
     const success = handleAddToCart();
 
     if (success) {
-      router.push("/cart");
+      router.push("/checkout");
     }
   };
 

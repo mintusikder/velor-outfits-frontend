@@ -1,355 +1,304 @@
+
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Search,
-  Filter,
-  Download,
-  MoreHorizontal,
+  RefreshCw,
+  Package,
   Eye,
-  ArrowUpRight,
-  ArrowDownRight,
-  ShoppingBag,
-  Clock,
-  CheckCircle2,
-  Truck,
-  XCircle,
-  CalendarDays,
+  Trash2,
+  X,
   ChevronLeft,
   ChevronRight,
-  X,
-  Package,
-  MapPin,
   Phone,
-  Mail,
-  CreditCard,
+  MapPin,
+  Calendar,
+  ShoppingBag,
+  Loader2,
 } from "lucide-react";
 
-const initialOrders = [
-  {
-    id: "VO-1048",
-    customer: "Ahmed Rahman",
-    email: "ahmed@example.com",
-    phone: "+880 1712-345678",
-    date: "2026-11-28",
-    items: 3,
-    total: 4250,
-    payment: "Paid",
-    method: "Cash on Delivery",
-    status: "Delivered",
-    address: "Dhanmondi, Dhaka, Bangladesh",
-  },
-  {
-    id: "VO-1047",
-    customer: "Nusrat Jahan",
-    email: "nusrat@example.com",
-    phone: "+880 1812-987654",
-    date: "2026-11-28",
-    items: 2,
-    total: 2850,
-    payment: "Paid",
-    method: "bKash",
-    status: "Processing",
-    address: "Uttara, Dhaka, Bangladesh",
-  },
-  {
-    id: "VO-1046",
-    customer: "Tanvir Hasan",
-    email: "tanvir@example.com",
-    phone: "+880 1912-223344",
-    date: "2026-11-27",
-    items: 1,
-    total: 1650,
-    payment: "Pending",
-    method: "Cash on Delivery",
-    status: "Pending",
-    address: "Chattogram, Bangladesh",
-  },
-  {
-    id: "VO-1045",
-    customer: "Sadia Islam",
-    email: "sadia@example.com",
-    phone: "+880 1612-778899",
-    date: "2026-11-27",
-    items: 4,
-    total: 6200,
-    payment: "Paid",
-    method: "Card",
-    status: "Shipped",
-    address: "Mirpur, Dhaka, Bangladesh",
-  },
-  {
-    id: "VO-1044",
-    customer: "Rafi Ahmed",
-    email: "rafi@example.com",
-    phone: "+880 1512-445566",
-    date: "2026-11-26",
-    items: 2,
-    total: 3100,
-    payment: "Refunded",
-    method: "bKash",
-    status: "Cancelled",
-    address: "Sylhet, Bangladesh",
-  },
-  {
-    id: "VO-1043",
-    customer: "Maliha Chowdhury",
-    email: "maliha@example.com",
-    phone: "+880 1711-112233",
-    date: "2026-11-26",
-    items: 3,
-    total: 4850,
-    payment: "Paid",
-    method: "Card",
-    status: "Delivered",
-    address: "Banani, Dhaka, Bangladesh",
-  },
-  {
-    id: "VO-1042",
-    customer: "Imran Hossain",
-    email: "imran@example.com",
-    phone: "+880 1811-556677",
-    date: "2026-11-25",
-    items: 1,
-    total: 2200,
-    payment: "Pending",
-    method: "Cash on Delivery",
-    status: "Processing",
-    address: "Rajshahi, Bangladesh",
-  },
-  {
-    id: "VO-1041",
-    customer: "Farzana Akter",
-    email: "farzana@example.com",
-    phone: "+880 1911-889900",
-    date: "2026-11-25",
-    items: 2,
-    total: 3750,
-    payment: "Paid",
-    method: "bKash",
-    status: "Shipped",
-    address: "Gazipur, Bangladesh",
-  },
-  {
-    id: "VO-1040",
-    customer: "Shakib Mahmud",
-    email: "shakib@example.com",
-    phone: "+880 1611-334455",
-    date: "2026-11-24",
-    items: 2,
-    total: 2900,
-    payment: "Paid",
-    method: "Card",
-    status: "Delivered",
-    address: "Khulna, Bangladesh",
-  },
-  {
-    id: "VO-1039",
-    customer: "Ayesha Siddika",
-    email: "ayesha@example.com",
-    phone: "+880 1511-667788",
-    date: "2026-11-24",
-    items: 3,
-    total: 5400,
-    payment: "Pending",
-    method: "Cash on Delivery",
-    status: "Pending",
-    address: "Narayanganj, Bangladesh",
-  },
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
+const ORDERS_API = `${API_URL}/api/v1/orders/admin`;
+
+const STATUS_OPTIONS = [
+  "pending",
+  "confirmed",
+  "processing",
+  "shipped",
+  "delivered",
+  "cancelled",
 ];
 
-const statusStyles = {
-  Pending: "bg-amber-50 text-amber-700 border-amber-200",
-  Processing: "bg-blue-50 text-blue-700 border-blue-200",
-  Shipped: "bg-violet-50 text-violet-700 border-violet-200",
-  Delivered: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  Cancelled: "bg-rose-50 text-rose-700 border-rose-200",
+const STATUS_STYLES = {
+  pending: "bg-amber-50 text-amber-700 border-amber-200",
+  confirmed: "bg-blue-50 text-blue-700 border-blue-200",
+  processing: "bg-purple-50 text-purple-700 border-purple-200",
+  shipped: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  delivered: "bg-green-50 text-green-700 border-green-200",
+  cancelled: "bg-red-50 text-red-700 border-red-200",
 };
 
-const paymentStyles = {
-  Paid: "bg-emerald-50 text-emerald-700",
-  Pending: "bg-amber-50 text-amber-700",
-  Refunded: "bg-rose-50 text-rose-700",
-};
-
-const tabs = [
-  "All Orders",
-  "Pending",
-  "Processing",
-  "Shipped",
-  "Delivered",
-  "Cancelled",
-];
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat("en-BD", {
+const formatPrice = (value) =>
+  new Intl.NumberFormat("en-BD", {
     style: "currency",
     currency: "BDT",
     maximumFractionDigits: 0,
-  }).format(amount);
-}
+  }).format(Number(value) || 0);
 
-function formatDate(dateString) {
-  return new Date(`${dateString}T00:00:00`).toLocaleDateString("en-BD", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
+const formatDate = (value) => {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleString("en-BD", {
+    dateStyle: "medium",
+    timeStyle: "short",
   });
+};
+
+const getCustomerName = (order) => {
+  const firstName = order?.customer?.firstName || "";
+  const lastName = order?.customer?.lastName || "";
+
+  return `${firstName} ${lastName}`.trim() || "Guest Customer";
+};
+
+const getTotalQuantity = (order) =>
+  (order?.items || []).reduce(
+    (sum, item) => sum + Number(item.quantity || 1),
+    0
+  );
+
+function getAuthToken() {
+  if (typeof window === "undefined") return "";
+
+  const possibleKeys = [
+    "token",
+    "accessToken",
+    "authToken",
+    "velor-token",
+    "velor-auth-token",
+    "jwt",
+  ];
+
+  for (const key of possibleKeys) {
+    const value = localStorage.getItem(key);
+
+    if (value) {
+      try {
+        const parsed = JSON.parse(value);
+
+        if (typeof parsed === "string") return parsed;
+
+        if (parsed?.token) return parsed.token;
+        if (parsed?.accessToken) return parsed.accessToken;
+      } catch {
+        return value;
+      }
+    }
+  }
+
+  return "";
 }
 
 function StatusBadge({ status }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${statusStyles[status] || "bg-gray-100 text-gray-600"}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize ${
+        STATUS_STYLES[status] ||
+        "border-gray-200 bg-gray-50 text-gray-600"
+      }`}
     >
-      <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
-      {status}
+      {status || "pending"}
     </span>
   );
 }
 
-function PaymentBadge({ payment }) {
-  return (
-    <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${paymentStyles[payment] || "bg-gray-100 text-gray-600"}`}
-    >
-      {payment}
-    </span>
-  );
-}
-
-function StatCard({ title, value, change, icon: Icon, iconBg, iconColor }) {
-  return (
-    <div className="rounded-2xl border border-[#EAE8E3] bg-white p-5">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-sm font-medium text-gray-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-semibold tracking-tight text-[#242424]">
-            {value}
-          </h3>
-        </div>
-
-        <div className={`rounded-xl p-3 ${iconBg}`}>
-          <Icon size={20} className={iconColor} />
-        </div>
-      </div>
-
-      <div className="mt-4 flex items-center gap-1.5 text-xs">
-        <span className="flex items-center gap-1 font-medium text-emerald-600">
-          <ArrowUpRight size={14} />
-          {change}
-        </span>
-        <span className="text-gray-400">vs last month</span>
-      </div>
-    </div>
-  );
-}
-
-function OrderDetailsModal({ order, onClose, onStatusChange }) {
+function OrderDetailsModal({ order, onClose }) {
   if (!order) return null;
+
+  const customer = order.customer || {};
+  const address = order.shippingAddress || {};
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-5"
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-gray-100 p-5">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-5 py-4">
           <div>
-            <p className="text-xs text-gray-400">Order details</p>
-            <h2 className="mt-1 text-xl font-semibold text-gray-900">
-              {order.id}
+            <p className="text-xs text-gray-400">Order Details</p>
+            <h2 className="mt-1 text-lg font-semibold">
+              {order.orderNumber}
             </h2>
           </div>
 
           <button
             onClick={onClose}
-            className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+            className="flex h-9 w-9 items-center justify-center border hover:bg-gray-50"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
-        <div className="space-y-5 p-5">
+        <div className="space-y-6 p-5 sm:p-7">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-gray-100 p-4">
-              <p className="text-xs text-gray-400">Customer</p>
-              <p className="mt-2 font-semibold text-gray-800">{order.customer}</p>
-              <div className="mt-3 space-y-2 text-sm text-gray-500">
-                <p className="flex items-center gap-2">
-                  <Mail size={14} />
-                  {order.email}
-                </p>
-                <p className="flex items-center gap-2">
-                  <Phone size={14} />
-                  {order.phone}
-                </p>
+            <div className="border p-4">
+              <div className="flex items-center gap-2 text-gray-500">
+                <Phone size={15} />
+                <span className="text-xs">Customer</span>
               </div>
+
+              <p className="mt-2 text-sm font-semibold">
+                {getCustomerName(order)}
+              </p>
+
+              <p className="mt-1 text-sm text-gray-500">
+                {customer.phone || "No phone"}
+              </p>
+
+              {customer.email && (
+                <p className="mt-1 break-all text-xs text-gray-500">
+                  {customer.email}
+                </p>
+              )}
             </div>
 
-            <div className="rounded-xl border border-gray-100 p-4">
-              <p className="text-xs text-gray-400">Order information</p>
-              <p className="mt-2 font-semibold text-gray-800">
-                {formatDate(order.date)}
-              </p>
-              <p className="mt-2 text-sm text-gray-500">
-                {order.items} item(s)
-              </p>
-              <p className="mt-1 text-lg font-semibold text-gray-900">
-                {formatCurrency(order.total)}
+            <div className="border p-4">
+              <div className="flex items-center gap-2 text-gray-500">
+                <MapPin size={15} />
+                <span className="text-xs">Delivery Address</span>
+              </div>
+
+              <p className="mt-2 text-sm leading-6">
+                {address.address}
+                {address.area ? `, ${address.area}` : ""}
+                {address.district ? `, ${address.district}` : ""}
+                {address.division ? `, ${address.division}` : ""}
+                {address.postalCode
+                  ? ` - ${address.postalCode}`
+                  : ""}
               </p>
             </div>
           </div>
 
-          <div className="rounded-xl border border-gray-100 p-4">
-            <p className="text-xs text-gray-400">Delivery address</p>
-            <p className="mt-2 flex items-start gap-2 text-sm text-gray-700">
-              <MapPin size={16} className="mt-0.5 shrink-0 text-gray-400" />
-              {order.address}
-            </p>
+          <div>
+            <h3 className="mb-3 text-sm font-semibold">
+              Ordered Products
+            </h3>
+
+            <div className="divide-y border">
+              {(order.items || []).map((item, index) => (
+                <div
+                  key={item.productId || index}
+                  className="flex items-center gap-3 p-3 sm:p-4"
+                >
+                  <div className="h-16 w-14 shrink-0 overflow-hidden bg-gray-100">
+                    {item.image ? (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center">
+                        <Package size={20} className="text-gray-300" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">
+                      {item.name}
+                    </p>
+
+                    <p className="mt-1 text-xs text-gray-500">
+                      Qty: {item.quantity}
+                      {item.size ? ` · Size: ${item.size}` : ""}
+                      {item.color ? ` · Color: ${item.color}` : ""}
+                    </p>
+
+                    <p className="mt-1 text-xs text-gray-500">
+                      {formatPrice(item.price)} each
+                    </p>
+                  </div>
+
+                  <p className="text-sm font-semibold">
+                    {formatPrice(
+                      item.lineTotal ??
+                        item.price * item.quantity
+                    )}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-gray-100 p-4">
-              <p className="text-xs text-gray-400">Payment method</p>
-              <p className="mt-2 flex items-center gap-2 font-medium text-gray-800">
-                <CreditCard size={16} />
-                {order.method}
-              </p>
-              <div className="mt-3">
-                <PaymentBadge payment={order.payment} />
+          <div className="border bg-gray-50 p-4">
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between text-gray-500">
+                <span>Subtotal</span>
+                <span>{formatPrice(order.subtotal)}</span>
+              </div>
+
+              {Number(order.discount) > 0 && (
+                <div className="flex justify-between text-green-600">
+                  <span>Discount</span>
+                  <span>-{formatPrice(order.discount)}</span>
+                </div>
+              )}
+
+              <div className="flex justify-between text-gray-500">
+                <span>Delivery</span>
+                <span>{formatPrice(order.deliveryCharge)}</span>
+              </div>
+
+              <div className="flex justify-between border-t pt-3 text-base font-semibold">
+                <span>Total</span>
+                <span>{formatPrice(order.total)}</span>
               </div>
             </div>
+          </div>
 
-            <div className="rounded-xl border border-gray-100 p-4">
-              <p className="text-xs text-gray-400">Order status</p>
-              <div className="mt-3">
+          {order.notes && (
+            <div className="border p-4">
+              <h3 className="text-xs font-semibold">Order Notes</h3>
+              <p className="mt-2 text-sm text-gray-600">
+                {order.notes}
+              </p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="border p-3">
+              <p className="text-xs text-gray-400">Payment</p>
+              <p className="mt-1 text-sm font-medium">
+                Cash on Delivery
+              </p>
+            </div>
+
+            <div className="border p-3">
+              <p className="text-xs text-gray-400">Status</p>
+              <div className="mt-2">
                 <StatusBadge status={order.status} />
               </div>
-              <select
-                value={order.status}
-                onChange={(e) => onStatusChange(order.id, e.target.value)}
-                className="mt-3 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-gray-400"
-              >
-                <option value="Pending">Pending</option>
-                <option value="Processing">Processing</option>
-                <option value="Shipped">Shipped</option>
-                <option value="Delivered">Delivered</option>
-                <option value="Cancelled">Cancelled</option>
-              </select>
             </div>
-          </div>
 
-          <div className="flex justify-end">
-            <button
-              onClick={onClose}
-              className="rounded-lg bg-[#242424] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-black"
-            >
-              Close
-            </button>
+            <div className="border p-3">
+              <p className="text-xs text-gray-400">Created</p>
+              <p className="mt-1 text-xs font-medium">
+                {formatDate(order.createdAt)}
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -357,426 +306,483 @@ function OrderDetailsModal({ order, onClose, onStatusChange }) {
   );
 }
 
-export default function OrdersPage() {
-  const [orders, setOrders] = useState(initialOrders);
-  const [activeTab, setActiveTab] = useState("All Orders");
+export default function AdminOrdersPage() {
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
+
+  const [pagination, setPagination] = useState({
+    page: 1,
+    total: 0,
+    totalPages: 1,
+  });
+
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [dateFilter, setDateFilter] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [updatingId, setUpdatingId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
 
-  const filteredOrders = useMemo(() => {
-    return orders.filter((order) => {
-      const matchesTab =
-        activeTab === "All Orders" || order.status === activeTab;
+  const fetchOrders = useCallback(async (showRefresh = false) => {
+    if (showRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
 
-      const matchesSearch =
-        order.id.toLowerCase().includes(search.toLowerCase()) ||
-        order.customer.toLowerCase().includes(search.toLowerCase()) ||
-        order.email.toLowerCase().includes(search.toLowerCase());
+    setError("");
 
-      const matchesDate = !dateFilter || order.date === dateFilter;
+    try {
+      const token = getAuthToken();
 
-      return matchesTab && matchesSearch && matchesDate;
-    });
-  }, [orders, activeTab, search, dateFilter]);
+      if (!token) {
+        throw new Error(
+          "Admin token not found. Please login again."
+        );
+      }
 
-  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "20",
+      });
 
-  const paginatedOrders = filteredOrders.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+      if (statusFilter) params.set("status", statusFilter);
+      if (search.trim()) params.set("search", search.trim());
+
+      const response = await fetch(
+        `${ORDERS_API}?${params.toString()}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to load orders"
+        );
+      }
+
+      setOrders(result.orders || []);
+      setPagination(
+        result.pagination || {
+          page: 1,
+          total: 0,
+          totalPages: 1,
+        }
+      );
+    } catch (err) {
+      setError(err.message || "Something went wrong");
+      setOrders([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [page, statusFilter, search]);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
+
+  const updateStatus = async (orderId, newStatus) => {
+    const token = getAuthToken();
+
+    setUpdatingId(orderId);
+
+    try {
+      const response = await fetch(
+        `${ORDERS_API}/${orderId}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            status: newStatus,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to update order"
+        );
+      }
+
+      setOrders((prev) =>
+        prev.map((order) =>
+          order._id === orderId
+            ? { ...order, status: newStatus }
+            : order
+        )
+      );
+
+      if (selectedOrder?._id === orderId) {
+        setSelectedOrder((prev) => ({
+          ...prev,
+          status: newStatus,
+        }));
+      }
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setUpdatingId("");
+    }
+  };
+
+  const deleteOrder = async (orderId) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this order?"
+    );
+
+    if (!confirmed) return;
+
+    const token = getAuthToken();
+
+    setDeletingId(orderId);
+
+    try {
+      const response = await fetch(
+        `${ORDERS_API}/${orderId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to delete order"
+        );
+      }
+
+      setOrders((prev) =>
+        prev.filter((order) => order._id !== orderId)
+      );
+
+      if (selectedOrder?._id === orderId) {
+        setSelectedOrder(null);
+      }
+
+      await fetchOrders(true);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setDeletingId("");
+    }
+  };
+
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    setPage(1);
+  };
+
+  const handleStatusFilter = (value) => {
+    setStatusFilter(value);
+    setPage(1);
+  };
+
+  const totalOrderValue = orders.reduce(
+    (sum, order) => sum + Number(order.total || 0),
+    0
   );
 
-  const totalRevenue = orders
-    .filter((order) => order.payment === "Paid")
-    .reduce((sum, order) => sum + order.total, 0);
-
   const pendingCount = orders.filter(
-    (order) => order.status === "Pending"
+    (order) => order.status === "pending"
   ).length;
-
-  const processingCount = orders.filter(
-    (order) => order.status === "Processing"
-  ).length;
-
-  const deliveredCount = orders.filter(
-    (order) => order.status === "Delivered"
-  ).length;
-
-  function updateOrderStatus(orderId, newStatus) {
-    setOrders((previous) =>
-      previous.map((order) =>
-        order.id === orderId ? { ...order, status: newStatus } : order
-      )
-    );
-
-    setSelectedOrder((previous) =>
-      previous?.id === orderId
-        ? { ...previous, status: newStatus }
-        : previous
-    );
-  }
-
-  function handleTabChange(tab) {
-    setActiveTab(tab);
-    setCurrentPage(1);
-  }
-
-  function handleSearchChange(value) {
-    setSearch(value);
-    setCurrentPage(1);
-  }
-
-  function exportOrders() {
-    const headers = [
-      "Order ID",
-      "Customer",
-      "Email",
-      "Phone",
-      "Date",
-      "Items",
-      "Total",
-      "Payment",
-      "Method",
-      "Status",
-    ];
-
-    const rows = filteredOrders.map((order) => [
-      order.id,
-      order.customer,
-      order.email,
-      order.phone,
-      order.date,
-      order.items,
-      order.total,
-      order.payment,
-      order.method,
-      order.status,
-    ]);
-
-    const csv = [headers, ...rows]
-      .map((row) =>
-        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")
-      )
-      .join("\n");
-
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "velor-orders.csv";
-    link.click();
-
-    URL.revokeObjectURL(url);
-  }
 
   return (
-    <div className="space-y-6 pb-10">
-      {/* Page heading */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="space-y-6">
+      {/* HEADER */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#242424]">
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-gray-400">
+            VELOR ADMIN
+          </p>
+
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-gray-900">
             Orders
           </h1>
+
           <p className="mt-1 text-sm text-gray-500">
-            Manage and track all customer orders in one place.
+            Manage customer orders and fulfillment.
           </p>
         </div>
 
         <button
-          onClick={exportOrders}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E3DE] bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+          onClick={() => fetchOrders(true)}
+          disabled={refreshing}
+          className="inline-flex items-center justify-center gap-2 border border-gray-200 bg-white px-4 py-3 text-xs font-medium transition hover:bg-gray-50 disabled:opacity-50"
         >
-          <Download size={16} />
-          Export Orders
+          <RefreshCw
+            size={15}
+            className={refreshing ? "animate-spin" : ""}
+          />
+          Refresh Orders
         </button>
       </div>
 
-      {/* Statistics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total Orders"
-          value={orders.length}
-          change="+12.8%"
-          icon={ShoppingBag}
-          iconBg="bg-blue-50"
-          iconColor="text-blue-600"
-        />
-
-        <StatCard
-          title="Pending Orders"
-          value={pendingCount}
-          change="+4.2%"
-          icon={Clock}
-          iconBg="bg-amber-50"
-          iconColor="text-amber-600"
-        />
-
-        <StatCard
-          title="Processing"
-          value={processingCount}
-          change="+8.1%"
-          icon={Package}
-          iconBg="bg-violet-50"
-          iconColor="text-violet-600"
-        />
-
-        <StatCard
-          title="Delivered"
-          value={deliveredCount}
-          change="+16.4%"
-          icon={CheckCircle2}
-          iconBg="bg-emerald-50"
-          iconColor="text-emerald-600"
-        />
-      </div>
-
-      {/* Revenue summary */}
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#EAE8E3] bg-white p-5 sm:flex-row sm:items-center">
-        <div>
-          <p className="text-sm text-gray-500">Paid revenue from listed orders</p>
-          <h2 className="mt-1 text-2xl font-semibold text-[#242424]">
-            {formatCurrency(totalRevenue)}
-          </h2>
+      {/* SUMMARY CARDS */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="border border-gray-200 bg-white p-5">
+          <p className="text-xs text-gray-500">Orders on this page</p>
+          <p className="mt-2 text-2xl font-semibold">
+            {orders.length}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
-          <ArrowUpRight size={16} />
-          Revenue overview
+        <div className="border border-gray-200 bg-white p-5">
+          <p className="text-xs text-gray-500">Pending on this page</p>
+          <p className="mt-2 text-2xl font-semibold text-amber-600">
+            {pendingCount}
+          </p>
+        </div>
+
+        <div className="border border-gray-200 bg-white p-5">
+          <p className="text-xs text-gray-500">
+            Order value on this page
+          </p>
+          <p className="mt-2 text-2xl font-semibold">
+            {formatPrice(totalOrderValue)}
+          </p>
         </div>
       </div>
 
-      {/* Orders table container */}
-      <div className="overflow-hidden rounded-2xl border border-[#EAE8E3] bg-white">
-        {/* Tabs */}
-        <div className="border-b border-gray-100">
-          <div className="flex gap-1 overflow-x-auto px-4 pt-4 sm:px-5">
-            {tabs.map((tab) => {
-              const count =
-                tab === "All Orders"
-                  ? orders.length
-                  : orders.filter((order) => order.status === tab).length;
+      {/* FILTERS */}
+      <div className="flex flex-col gap-3 border border-gray-200 bg-white p-4 sm:flex-row">
+        <div className="relative flex-1">
+          <Search
+            size={16}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+          />
 
-              return (
-                <button
-                  key={tab}
-                  onClick={() => handleTabChange(tab)}
-                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 text-sm transition ${
-                    activeTab === tab
-                      ? "border-[#242424] font-medium text-[#242424]"
-                      : "border-transparent text-gray-500 hover:text-gray-800"
-                  }`}
-                >
-                  {tab}
-                  <span
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] ${
-                      activeTab === tab
-                        ? "bg-gray-100 text-gray-700"
-                        : "bg-gray-50 text-gray-400"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <input
+            value={search}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            placeholder="Search order, customer, phone..."
+            className="w-full border border-gray-200 py-3 pl-9 pr-3 text-sm outline-none focus:border-black"
+          />
         </div>
 
-        {/* Search and filters */}
-        <div className="flex flex-col gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div className="relative w-full sm:max-w-sm">
-            <Search
-              size={17}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search order, customer or email..."
-              className="w-full rounded-xl border border-gray-200 bg-[#FAFAF9] py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-gray-400 focus:bg-white"
-            />
-          </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => handleStatusFilter(e.target.value)}
+          className="border border-gray-200 bg-white px-3 py-3 text-sm outline-none focus:border-black sm:w-48"
+        >
+          <option value="">All Status</option>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <CalendarDays
-                size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+          {STATUS_OPTIONS.map((status) => (
+            <option key={status} value={status}>
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* ERROR */}
+      {error && (
+        <div className="border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+          {error}
+        </div>
+      )}
+
+      {/* TABLE */}
+      <div className="overflow-hidden border border-gray-200 bg-white">
+        {loading ? (
+          <div className="flex min-h-60 items-center justify-center">
+            <div className="text-center">
+              <Loader2
+                size={28}
+                className="mx-auto animate-spin text-gray-400"
               />
-              <input
-                type="date"
-                value={dateFilter}
-                onChange={(e) => {
-                  setDateFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="rounded-xl border border-gray-200 bg-white py-2.5 pl-9 pr-3 text-sm text-gray-600 outline-none focus:border-gray-400"
-              />
+              <p className="mt-3 text-sm text-gray-500">
+                Loading orders...
+              </p>
             </div>
-
-            {dateFilter && (
-              <button
-                onClick={() => setDateFilter("")}
-                className="rounded-xl border border-gray-200 p-2.5 text-gray-500 hover:bg-gray-50"
-                title="Clear date"
-              >
-                <X size={16} />
-              </button>
-            )}
           </div>
-        </div>
-
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left">
-            <thead>
-              <tr className="bg-[#FAFAF9] text-xs font-medium text-gray-500">
-                <th className="px-5 py-3.5">Order</th>
-                <th className="px-5 py-3.5">Customer</th>
-                <th className="px-5 py-3.5">Date</th>
-                <th className="px-5 py-3.5">Items</th>
-                <th className="px-5 py-3.5">Total</th>
-                <th className="px-5 py-3.5">Payment</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5 text-right">Action</th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-gray-100">
-              {paginatedOrders.map((order) => (
-                <tr
-                  key={order.id}
-                  className="transition hover:bg-[#FAFAF8]"
-                >
-                  <td className="px-5 py-4">
-                    <span className="font-medium text-[#242424]">{order.id}</span>
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <div className="font-medium text-gray-800">
-                      {order.customer}
-                    </div>
-                    <div className="mt-1 text-xs text-gray-400">
-                      {order.email}
-                    </div>
-                  </td>
-
-                  <td className="px-5 py-4 text-sm text-gray-500">
-                    {formatDate(order.date)}
-                  </td>
-
-                  <td className="px-5 py-4 text-sm text-gray-600">
-                    {order.items} items
-                  </td>
-
-                  <td className="px-5 py-4 font-medium text-gray-800">
-                    {formatCurrency(order.total)}
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <PaymentBadge payment={order.payment} />
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <StatusBadge status={order.status} />
-                  </td>
-
-                  <td className="px-5 py-4 text-right">
-                    <button
-                      onClick={() => setSelectedOrder(order)}
-                      title="View order"
-                      className="inline-flex items-center justify-center rounded-lg border border-gray-200 p-2 text-gray-500 transition hover:border-gray-300 hover:bg-white hover:text-gray-900"
-                    >
-                      <Eye size={16} />
-                    </button>
-                  </td>
+        ) : orders.length === 0 ? (
+          <div className="flex min-h-60 flex-col items-center justify-center px-5 text-center">
+            <Package size={32} className="text-gray-300" />
+            <h3 className="mt-4 text-sm font-semibold">
+              No orders found
+            </h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Orders will appear here when customers place orders.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1050px] text-left">
+              <thead className="border-b bg-gray-50">
+                <tr className="text-[10px] uppercase tracking-wider text-gray-500">
+                  <th className="px-4 py-4">Order</th>
+                  <th className="px-4 py-4">Customer</th>
+                  <th className="px-4 py-4">District</th>
+                  <th className="px-4 py-4">Items</th>
+                  <th className="px-4 py-4">Total</th>
+                  <th className="px-4 py-4">Date</th>
+                  <th className="px-4 py-4">Status</th>
+                  <th className="px-4 py-4">Actions</th>
                 </tr>
-              ))}
+              </thead>
 
-              {paginatedOrders.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="px-5 py-16 text-center">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
-                      <ShoppingBag size={20} className="text-gray-400" />
-                    </div>
-                    <h3 className="mt-3 font-medium text-gray-800">
-                      No orders found
-                    </h3>
-                    <p className="mt-1 text-sm text-gray-500">
-                      Try changing your search or filters.
-                    </p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+              <tbody className="divide-y divide-gray-100">
+                {orders.map((order) => (
+                  <tr
+                    key={order._id}
+                    className="transition hover:bg-gray-50"
+                  >
+                    <td className="px-4 py-4">
+                      <p className="text-xs font-semibold">
+                        {order.orderNumber}
+                      </p>
+                    </td>
 
-        {/* Pagination */}
-        <div className="flex flex-col gap-3 border-t border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex items-center gap-2 text-sm text-gray-500">
-            <span>Rows per page</span>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm outline-none"
-            >
-              <option value={5}>5</option>
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-            </select>
+                    <td className="px-4 py-4">
+                      <p className="text-xs font-medium">
+                        {getCustomerName(order)}
+                      </p>
+                      <p className="mt-1 text-[10px] text-gray-500">
+                        {order.customer?.phone}
+                      </p>
+                    </td>
 
-            <span>
-              Showing{" "}
-              {filteredOrders.length === 0
-                ? 0
-                : (currentPage - 1) * pageSize + 1}
-              -
-              {Math.min(currentPage * pageSize, filteredOrders.length)} of{" "}
-              {filteredOrders.length}
-            </span>
+                    <td className="px-4 py-4 text-xs text-gray-600">
+                      {order.shippingAddress?.district || "—"}
+                    </td>
+
+                    <td className="px-4 py-4 text-xs text-gray-600">
+                      {getTotalQuantity(order)}
+                    </td>
+
+                    <td className="px-4 py-4 text-xs font-semibold">
+                      {formatPrice(order.total)}
+                    </td>
+
+                    <td className="px-4 py-4 text-[10px] text-gray-500">
+                      {formatDate(order.createdAt)}
+                    </td>
+
+                    <td className="px-4 py-4">
+                      <div className="flex flex-col gap-2">
+                        <StatusBadge status={order.status} />
+
+                        <select
+                          value={order.status}
+                          disabled={updatingId === order._id}
+                          onChange={(e) =>
+                            updateStatus(
+                              order._id,
+                              e.target.value
+                            )
+                          }
+                          className="max-w-[130px] border border-gray-200 bg-white px-2 py-1.5 text-[10px] outline-none disabled:opacity-50"
+                        >
+                          {STATUS_OPTIONS.map((status) => (
+                            <option
+                              key={status}
+                              value={status}
+                            >
+                              {status}
+                            </option>
+                          ))}
+                        </select>
+
+                        {updatingId === order._id && (
+                          <span className="text-[10px] text-gray-400">
+                            Updating...
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-4">
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() =>
+                            setSelectedOrder(order)
+                          }
+                          title="View order"
+                          className="flex h-8 w-8 items-center justify-center border border-gray-200 transition hover:bg-gray-100"
+                        >
+                          <Eye size={14} />
+                        </button>
+
+                        <button
+                          onClick={() =>
+                            deleteOrder(order._id)
+                          }
+                          disabled={deletingId === order._id}
+                          title="Delete order"
+                          className="flex h-8 w-8 items-center justify-center border border-gray-200 text-red-500 transition hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {deletingId === order._id ? (
+                            <Loader2
+                              size={14}
+                              className="animate-spin"
+                            />
+                          ) : (
+                            <Trash2 size={14} />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          <div className="flex items-center gap-2 self-end sm:self-auto">
-            <button
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              disabled={currentPage === 1}
-              className="rounded-lg border border-gray-200 p-2 text-gray-500 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronLeft size={16} />
-            </button>
-
-            <span className="min-w-20 text-center text-sm text-gray-600">
-              Page {currentPage} of {totalPages}
-            </span>
-
-            <button
-              onClick={() =>
-                setCurrentPage((page) => Math.min(totalPages, page + 1))
-              }
-              disabled={currentPage >= totalPages}
-              className="rounded-lg border border-gray-200 p-2 text-gray-500 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Order details modal */}
+      {/* PAGINATION */}
+      {!loading && pagination.totalPages > 1 && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-gray-500">
+            Page {pagination.page} of {pagination.totalPages} ·{" "}
+            {pagination.total} orders
+          </p>
+
+          <div className="flex items-center gap-2">
+            <button
+              disabled={page <= 1}
+              onClick={() => setPage((prev) => prev - 1)}
+              className="flex h-9 items-center gap-1 border border-gray-200 px-3 text-xs disabled:opacity-40"
+            >
+              <ChevronLeft size={14} />
+              Previous
+            </button>
+
+            <button
+              disabled={page >= pagination.totalPages}
+              onClick={() => setPage((prev) => prev + 1)}
+              className="flex h-9 items-center gap-1 border border-gray-200 px-3 text-xs disabled:opacity-40"
+            >
+              Next
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ORDER DETAILS MODAL */}
       {selectedOrder && (
         <OrderDetailsModal
           order={selectedOrder}
           onClose={() => setSelectedOrder(null)}
-          onStatusChange={updateOrderStatus}
         />
       )}
     </div>

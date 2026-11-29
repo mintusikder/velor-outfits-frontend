@@ -1,37 +1,19 @@
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/$/, "");
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-export async function apiRequest(endpoint, options = {}) {
-  const {
-    method = "GET",
-    body,
-    headers = {},
-  } = options;
-
-  const requestHeaders = {
-    ...headers,
-  };
-
-  // JSON body থাকলে Content-Type সেট করবে
-  if (body !== undefined && !(body instanceof FormData)) {
-    requestHeaders["Content-Type"] = "application/json";
-  }
-
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    method,
-    headers: requestHeaders,
+export async function apiFetch(endpoint, options = {}) {
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
     credentials: "include",
-    body:
-      body === undefined
-        ? undefined
-        : body instanceof FormData
-          ? body
-          : JSON.stringify(body),
+    headers: {
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
+      ...options.headers,
+    },
   });
 
-  // Response JSON parse করা
   let data;
 
   try {
@@ -40,14 +22,10 @@ export async function apiRequest(endpoint, options = {}) {
     data = null;
   }
 
-  // HTTP error handling
   if (!response.ok) {
-    const errorMessage =
-      data?.message ||
-      data?.error ||
-      `Request failed with status ${response.status}`;
-
-    throw new Error(errorMessage);
+    throw new Error(
+      data?.message || `Request failed (${response.status})`
+    );
   }
 
   return data;

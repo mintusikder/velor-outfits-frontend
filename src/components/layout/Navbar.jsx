@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -20,8 +20,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { useSession } from "@/lib/auth-client";
-import { logoutUser } from "@/features/auth/auth-actions";
+import { useSession, signOut } from "@/lib/auth-client";
 
 // ========================================
 // NAVIGATION CONFIG
@@ -77,14 +76,25 @@ const linkVariants = {
 export default function Navbar() {
   const router = useRouter();
 
+  // Better Auth session (Cookie based)
   const { data: session, isPending } = useSession();
+
   const user = session?.user;
+
+  // ========================================
+  // STATES
+  // ========================================
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+
+  // ========================================
+  // REFS
+  // ========================================
 
   const accountRef = useRef(null);
   const shopRef = useRef(null);
@@ -94,12 +104,15 @@ export default function Navbar() {
   // ========================================
 
   const dashboardPath =
-    user?.role === "admin" ? "/admin" : "/dashboard";
+    user?.role === "admin"
+      ? "/admin/dashboard"
+      : "/dashboard";
 
   const handleDashboardClick = () => {
     if (isPending) return;
 
     if (!user) {
+      closeMenus();
       router.push("/login");
       return;
     }
@@ -112,11 +125,11 @@ export default function Navbar() {
   // CLOSE MENUS
   // ========================================
 
-  const closeMenus = () => {
+  const closeMenus = useCallback(() => {
     setMenuOpen(false);
     setAccountOpen(false);
     setShopOpen(false);
-  };
+  }, []);
 
   // ========================================
   // ESCAPE KEY
@@ -134,7 +147,7 @@ export default function Navbar() {
     return () => {
       window.removeEventListener("keydown", handleEscape);
     };
-  }, []);
+  }, [closeMenus]);
 
   // ========================================
   // CLICK OUTSIDE
@@ -160,7 +173,10 @@ export default function Navbar() {
     document.addEventListener("mousedown", handleClickOutside);
 
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener(
+        "mousedown",
+        handleClickOutside
+      );
     };
   }, []);
 
@@ -179,7 +195,7 @@ export default function Navbar() {
   }, [menuOpen]);
 
   // ========================================
-  // LOGOUT
+  // BETTER AUTH LOGOUT
   // ========================================
 
   const handleLogout = async () => {
@@ -187,21 +203,26 @@ export default function Navbar() {
       setLogoutLoading(true);
       setLogoutError("");
 
-      const result = await logoutUser();
+      // Better Auth will invalidate the session
+      // and clear its session cookie.
+      const result = await signOut();
 
       if (result?.error) {
-        throw new Error(result.error.message || "Logout failed");
+        throw new Error(
+          result.error.message || "Logout failed"
+        );
       }
 
       closeMenus();
 
-      router.push("/");
+      // Navigate after logout
+      router.replace("/");
       router.refresh();
     } catch (error) {
       console.error("Logout error:", error);
 
       setLogoutError(
-        error.message || "Unable to logout. Please try again."
+        error?.message || "Unable to logout. Please try again."
       );
     } finally {
       setLogoutLoading(false);
@@ -215,7 +236,7 @@ export default function Navbar() {
   const userInitials = user?.name
     ? user.name
         .trim()
-        .split(" ")
+        .split(/\s+/)
         .map((word) => word[0])
         .join("")
         .slice(0, 2)
@@ -244,7 +265,7 @@ export default function Navbar() {
           <div ref={shopRef} className="relative">
             <div className="flex items-center gap-1">
 
-              {/* Shop = All Products */}
+              {/* SHOP LINK */}
 
               <Link
                 href="/products"
@@ -253,7 +274,7 @@ export default function Navbar() {
                 Shop
               </Link>
 
-              {/* Dropdown Toggle */}
+              {/* DROPDOWN TOGGLE */}
 
               <button
                 type="button"
@@ -389,7 +410,7 @@ export default function Navbar() {
 
           <div ref={accountRef} className="relative flex items-center">
 
-            {/* LOADING */}
+            {/* SESSION LOADING */}
 
             {isPending ? (
               <div className="flex h-9 w-9 items-center justify-center">
@@ -703,7 +724,9 @@ export default function Navbar() {
                 {/* CATEGORY LINKS */}
 
                 {categoryLinks
-                  .filter((category) => category.href !== "/products")
+                  .filter(
+                    (category) => category.href !== "/products"
+                  )
                   .map((category) => (
                     <motion.div
                       key={category.href}
@@ -838,7 +861,10 @@ export default function Navbar() {
                       className="flex items-center gap-2 py-2 text-xs text-red-200 transition hover:text-white disabled:opacity-60 sm:text-sm"
                     >
                       {logoutLoading ? (
-                        <LoaderCircle size={15} className="animate-spin" />
+                        <LoaderCircle
+                          size={15}
+                          className="animate-spin"
+                        />
                       ) : (
                         <LogOut size={15} />
                       )}
