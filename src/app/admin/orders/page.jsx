@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -16,6 +15,7 @@ import {
   Calendar,
   ShoppingBag,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 
 const API_URL =
@@ -62,8 +62,12 @@ const formatDate = (value) => {
 };
 
 const getCustomerName = (order) => {
-  const firstName = order?.customer?.firstName || "";
-  const lastName = order?.customer?.lastName || "";
+  const customer = order?.customer || {};
+
+  if (customer.name) return customer.name;
+
+  const firstName = customer.firstName || "";
+  const lastName = customer.lastName || "";
 
   return `${firstName} ${lastName}`.trim() || "Guest Customer";
 };
@@ -74,7 +78,10 @@ const getTotalQuantity = (order) =>
     0
   );
 
-function getAuthToken() {
+const getOrderTotal = (order) =>
+  Number(order?.total ?? order?.totalAmount ?? order?.grandTotal ?? 0);
+
+const getAuthToken = () => {
   if (typeof window === "undefined") return "";
 
   const possibleKeys = [
@@ -89,32 +96,33 @@ function getAuthToken() {
   for (const key of possibleKeys) {
     const value = localStorage.getItem(key);
 
-    if (value) {
-      try {
-        const parsed = JSON.parse(value);
+    if (!value) continue;
 
-        if (typeof parsed === "string") return parsed;
+    try {
+      const parsed = JSON.parse(value);
 
-        if (parsed?.token) return parsed.token;
-        if (parsed?.accessToken) return parsed.accessToken;
-      } catch {
-        return value;
-      }
+      if (typeof parsed === "string") return parsed;
+      if (parsed?.token) return parsed.token;
+      if (parsed?.accessToken) return parsed.accessToken;
+    } catch {
+      return value;
     }
   }
 
   return "";
-}
+};
+
+const getErrorMessage = (result, fallback) =>
+  result?.message || result?.error || fallback;
 
 function StatusBadge({ status }) {
+  const normalizedStatus = status || "pending";
+
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize ${
-        STATUS_STYLES[status] ||
-        "border-gray-200 bg-gray-50 text-gray-600"
-      }`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize ${STATUS_STYLES[normalizedStatus] || "border-gray-200 bg-gray-50 text-gray-600"}`}
     >
-      {status || "pending"}
+      {normalizedStatus}
     </span>
   );
 }
@@ -124,6 +132,7 @@ function OrderDetailsModal({ order, onClose }) {
 
   const customer = order.customer || {};
   const address = order.shippingAddress || {};
+  const items = order.items || [];
 
   return (
     <div
@@ -138,7 +147,7 @@ function OrderDetailsModal({ order, onClose }) {
           <div>
             <p className="text-xs text-gray-400">Order Details</p>
             <h2 className="mt-1 text-lg font-semibold">
-              {order.orderNumber}
+              {order.orderNumber || order._id}
             </h2>
           </div>
 
@@ -180,33 +189,31 @@ function OrderDetailsModal({ order, onClose }) {
               </div>
 
               <p className="mt-2 text-sm leading-6">
-                {address.address}
+                {address.address || "Address not available"}
                 {address.area ? `, ${address.area}` : ""}
                 {address.district ? `, ${address.district}` : ""}
                 {address.division ? `, ${address.division}` : ""}
-                {address.postalCode
-                  ? ` - ${address.postalCode}`
-                  : ""}
+                {address.postalCode ? ` - ${address.postalCode}` : ""}
               </p>
             </div>
           </div>
 
           <div>
             <h3 className="mb-3 text-sm font-semibold">
-              Ordered Products
+              Ordered Products ({items.length})
             </h3>
 
             <div className="divide-y border">
-              {(order.items || []).map((item, index) => (
+              {items.map((item, index) => (
                 <div
-                  key={item.productId || index}
+                  key={item.productId || item._id || index}
                   className="flex items-center gap-3 p-3 sm:p-4"
                 >
                   <div className="h-16 w-14 shrink-0 overflow-hidden bg-gray-100">
-                    {item.image ? (
+                    {item.image || item.images?.[0] ? (
                       <img
-                        src={item.image}
-                        alt={item.name}
+                        src={item.image || item.images?.[0]}
+                        alt={item.name || item.title || "Product"}
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -218,11 +225,11 @@ function OrderDetailsModal({ order, onClose }) {
 
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium">
-                      {item.name}
+                      {item.name || item.title || "Product"}
                     </p>
 
                     <p className="mt-1 text-xs text-gray-500">
-                      Qty: {item.quantity}
+                      Qty: {item.quantity || 1}
                       {item.size ? ` · Size: ${item.size}` : ""}
                       {item.color ? ` · Color: ${item.color}` : ""}
                     </p>
@@ -235,7 +242,7 @@ function OrderDetailsModal({ order, onClose }) {
                   <p className="text-sm font-semibold">
                     {formatPrice(
                       item.lineTotal ??
-                        item.price * item.quantity
+                        item.price * (item.quantity || 1)
                     )}
                   </p>
                 </div>
@@ -264,16 +271,16 @@ function OrderDetailsModal({ order, onClose }) {
 
               <div className="flex justify-between border-t pt-3 text-base font-semibold">
                 <span>Total</span>
-                <span>{formatPrice(order.total)}</span>
+                <span>{formatPrice(getOrderTotal(order))}</span>
               </div>
             </div>
           </div>
 
-          {order.notes && (
+          {(order.note || order.notes) && (
             <div className="border p-4">
               <h3 className="text-xs font-semibold">Order Notes</h3>
               <p className="mt-2 text-sm text-gray-600">
-                {order.notes}
+                {order.note || order.notes}
               </p>
             </div>
           )}
@@ -282,7 +289,10 @@ function OrderDetailsModal({ order, onClose }) {
             <div className="border p-3">
               <p className="text-xs text-gray-400">Payment</p>
               <p className="mt-1 text-sm font-medium">
-                Cash on Delivery
+                {order.paymentMethod === "cod" ||
+                order.paymentMethod === "cash_on_delivery"
+                  ? "Cash on Delivery"
+                  : order.paymentMethod || "Cash on Delivery"}
               </p>
             </div>
 
@@ -326,68 +336,92 @@ export default function AdminOrdersPage() {
   const [updatingId, setUpdatingId] = useState("");
   const [deletingId, setDeletingId] = useState("");
 
-  const fetchOrders = useCallback(async (showRefresh = false) => {
-    if (showRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-
-    setError("");
-
-    try {
-      const token = getAuthToken();
-
-      if (!token) {
-        throw new Error(
-          "Admin token not found. Please login again."
-        );
+  const fetchOrders = useCallback(
+    async (showRefresh = false) => {
+      if (showRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
       }
 
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: "20",
-      });
+      setError("");
 
-      if (statusFilter) params.set("status", statusFilter);
-      if (search.trim()) params.set("search", search.trim());
+      try {
+        const token = getAuthToken();
 
-      const response = await fetch(
-        `${ORDERS_API}?${params.toString()}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "20",
+        });
+
+        if (statusFilter) params.set("status", statusFilter);
+        if (search.trim()) params.set("search", search.trim());
+
+        const headers = {};
+
+        // Legacy JWT support. Better Auth uses the session cookie.
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
         }
-      );
 
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Failed to load orders"
+        const response = await fetch(
+          `${ORDERS_API}?${params.toString()}`,
+          {
+            method: "GET",
+            headers,
+            credentials: "include",
+            cache: "no-store",
+          }
         );
-      }
 
-      setOrders(result.orders || []);
-      setPagination(
-        result.pagination || {
-          page: 1,
-          total: 0,
-          totalPages: 1,
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok || result.success === false) {
+          throw new Error(
+            getErrorMessage(result, "Failed to load orders")
+          );
         }
-      );
-    } catch (err) {
-      setError(err.message || "Something went wrong");
-      setOrders([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [page, statusFilter, search]);
+
+        // Supports multiple common backend response formats.
+        const fetchedOrders =
+          result.orders ||
+          result.data?.orders ||
+          result.data ||
+          result.results ||
+          [];
+
+        setOrders(Array.isArray(fetchedOrders) ? fetchedOrders : []);
+
+        setPagination(
+          result.pagination ||
+            result.data?.pagination || {
+              page,
+              total: fetchedOrders.length,
+              totalPages: 1,
+            }
+        );
+      } catch (err) {
+        setError(err.message || "Something went wrong");
+        setOrders([]);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [page, statusFilter, search]
+  );
 
   useEffect(() => {
     fetchOrders();
+  }, [fetchOrders]);
+
+  // Automatically refresh order data every 30 seconds.
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchOrders(true);
+    }, 30000);
+
+    return () => clearInterval(interval);
   }, [fetchOrders]);
 
   const updateStatus = async (orderId, newStatus) => {
@@ -396,25 +430,29 @@ export default function AdminOrdersPage() {
     setUpdatingId(orderId);
 
     try {
+      const headers = {
+        "Content-Type": "application/json",
+      };
+
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
       const response = await fetch(
         `${ORDERS_API}/${orderId}/status`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            status: newStatus,
-          }),
+          headers,
+          credentials: "include",
+          body: JSON.stringify({ status: newStatus }),
         }
       );
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
-      if (!response.ok || !result.success) {
+      if (!response.ok || result.success === false) {
         throw new Error(
-          result.message || "Failed to update order"
+          getErrorMessage(result, "Failed to update order")
         );
       }
 
@@ -427,13 +465,13 @@ export default function AdminOrdersPage() {
       );
 
       if (selectedOrder?._id === orderId) {
-        setSelectedOrder((prev) => ({
-          ...prev,
-          status: newStatus,
-        }));
+        setSelectedOrder((prev) =>
+          prev ? { ...prev, status: newStatus } : prev
+        );
       }
     } catch (err) {
       alert(err.message);
+      await fetchOrders(true);
     } finally {
       setUpdatingId("");
     }
@@ -451,21 +489,26 @@ export default function AdminOrdersPage() {
     setDeletingId(orderId);
 
     try {
+      const headers = {};
+
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
       const response = await fetch(
         `${ORDERS_API}/${orderId}`,
         {
           method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+          headers,
+          credentials: "include",
         }
       );
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
-      if (!response.ok || !result.success) {
+      if (!response.ok || result.success === false) {
         throw new Error(
-          result.message || "Failed to delete order"
+          getErrorMessage(result, "Failed to delete order")
         );
       }
 
@@ -496,13 +539,15 @@ export default function AdminOrdersPage() {
   };
 
   const totalOrderValue = orders.reduce(
-    (sum, order) => sum + Number(order.total || 0),
+    (sum, order) => sum + getOrderTotal(order),
     0
   );
 
   const pendingCount = orders.filter(
     (order) => order.status === "pending"
   ).length;
+
+  const totalOrders = pagination.total || orders.length;
 
   return (
     <div className="space-y-6">
@@ -538,14 +583,16 @@ export default function AdminOrdersPage() {
       {/* SUMMARY CARDS */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="border border-gray-200 bg-white p-5">
-          <p className="text-xs text-gray-500">Orders on this page</p>
+          <p className="text-xs text-gray-500">Total Orders</p>
           <p className="mt-2 text-2xl font-semibold">
-            {orders.length}
+            {totalOrders}
           </p>
         </div>
 
         <div className="border border-gray-200 bg-white p-5">
-          <p className="text-xs text-gray-500">Pending on this page</p>
+          <p className="text-xs text-gray-500">
+            Pending on this page
+          </p>
           <p className="mt-2 text-2xl font-semibold text-amber-600">
             {pendingCount}
           </p>
@@ -594,8 +641,18 @@ export default function AdminOrdersPage() {
 
       {/* ERROR */}
       {error && (
-        <div className="border border-red-200 bg-red-50 p-4 text-sm text-red-600">
-          {error}
+        <div className="flex items-start gap-3 border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+          <AlertCircle size={18} className="shrink-0" />
+          <div>
+            <p className="font-medium">Could not load orders</p>
+            <p className="mt-1">{error}</p>
+            <button
+              onClick={() => fetchOrders(true)}
+              className="mt-2 underline"
+            >
+              Try again
+            </button>
+          </div>
         </div>
       )}
 
@@ -609,7 +666,7 @@ export default function AdminOrdersPage() {
                 className="mx-auto animate-spin text-gray-400"
               />
               <p className="mt-3 text-sm text-gray-500">
-                Loading orders...
+                Loading orders from backend...
               </p>
             </div>
           </div>
@@ -647,7 +704,7 @@ export default function AdminOrdersPage() {
                   >
                     <td className="px-4 py-4">
                       <p className="text-xs font-semibold">
-                        {order.orderNumber}
+                        {order.orderNumber || order._id}
                       </p>
                     </td>
 
@@ -656,7 +713,7 @@ export default function AdminOrdersPage() {
                         {getCustomerName(order)}
                       </p>
                       <p className="mt-1 text-[10px] text-gray-500">
-                        {order.customer?.phone}
+                        {order.customer?.phone || "No phone"}
                       </p>
                     </td>
 
@@ -669,7 +726,7 @@ export default function AdminOrdersPage() {
                     </td>
 
                     <td className="px-4 py-4 text-xs font-semibold">
-                      {formatPrice(order.total)}
+                      {formatPrice(getOrderTotal(order))}
                     </td>
 
                     <td className="px-4 py-4 text-[10px] text-gray-500">
@@ -681,21 +738,15 @@ export default function AdminOrdersPage() {
                         <StatusBadge status={order.status} />
 
                         <select
-                          value={order.status}
+                          value={order.status || "pending"}
                           disabled={updatingId === order._id}
                           onChange={(e) =>
-                            updateStatus(
-                              order._id,
-                              e.target.value
-                            )
+                            updateStatus(order._id, e.target.value)
                           }
                           className="max-w-[130px] border border-gray-200 bg-white px-2 py-1.5 text-[10px] outline-none disabled:opacity-50"
                         >
                           {STATUS_OPTIONS.map((status) => (
-                            <option
-                              key={status}
-                              value={status}
-                            >
+                            <option key={status} value={status}>
                               {status}
                             </option>
                           ))}
@@ -712,9 +763,7 @@ export default function AdminOrdersPage() {
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() =>
-                            setSelectedOrder(order)
-                          }
+                          onClick={() => setSelectedOrder(order)}
                           title="View order"
                           className="flex h-8 w-8 items-center justify-center border border-gray-200 transition hover:bg-gray-100"
                         >
@@ -722,9 +771,7 @@ export default function AdminOrdersPage() {
                         </button>
 
                         <button
-                          onClick={() =>
-                            deleteOrder(order._id)
-                          }
+                          onClick={() => deleteOrder(order._id)}
                           disabled={deletingId === order._id}
                           title="Delete order"
                           className="flex h-8 w-8 items-center justify-center border border-gray-200 text-red-500 transition hover:bg-red-50 disabled:opacity-50"
@@ -752,8 +799,8 @@ export default function AdminOrdersPage() {
       {!loading && pagination.totalPages > 1 && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-gray-500">
-            Page {pagination.page} of {pagination.totalPages} ·{" "}
-            {pagination.total} orders
+            Page {pagination.page || page} of {pagination.totalPages} ·{" "}
+            {pagination.total || totalOrders} orders
           </p>
 
           <div className="flex items-center gap-2">
