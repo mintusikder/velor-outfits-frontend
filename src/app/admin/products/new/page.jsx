@@ -1,12 +1,12 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
-  Package,
   ImagePlus,
   X,
   Plus,
@@ -16,1139 +16,1309 @@ import {
   Shirt,
   Palette,
   Star,
-  ChevronDown,
   Check,
   Save,
   Eye,
   Info,
   Box,
-  Sparkles,
   Upload,
+  Trash2,
+  Loader2,
+  Package,
+  Sparkles,
+  AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
 
-export default function AddNewProductPage() {
-  // ===============================
-  // FORM STATES
-  // ===============================
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/$/, "");
 
-  const [productName, setProductName] = useState("");
-  const [sku, setSku] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("");
-  const [brand, setBrand] = useState("VELOR");
-  const [regularPrice, setRegularPrice] = useState("");
-  const [salePrice, setSalePrice] = useState("");
-  const [stock, setStock] = useState("");
-  const [status, setStatus] = useState("active");
-  const [featured, setFeatured] = useState(false);
+const MAX_IMAGES = 5;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
+const CATEGORIES = [
+  "T-Shirts",
+  "Hoodies",
+  "Pants",
+  "Jackets",
+  "Shirts",
+  "Sweatshirts",
+  "Accessories",
+];
+
+const SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
+
+const COLORS = [
+  { name: "Black", hex: "#171717" },
+  { name: "White", hex: "#FFFFFF" },
+  { name: "Gray", hex: "#9CA3AF" },
+  { name: "Navy", hex: "#1E3A8A" },
+  { name: "Beige", hex: "#D6C3A5" },
+  { name: "Olive", hex: "#68734D" },
+  { name: "Brown", hex: "#795548" },
+  { name: "Red", hex: "#DC2626" },
+];
+
+const INITIAL_FORM = {
+  name: "",
+  sku: "",
+  description: "",
+  category: "",
+  brand: "VELOR",
+  regularPrice: "",
+  salePrice: "",
+  stock: "",
+  status: "active",
+  featured: false,
+};
+
+function formatPrice(value) {
+  if (!value || Number.isNaN(Number(value))) return "৳0";
+
+  return `৳${Number(value).toLocaleString("en-BD")}`;
+}
+
+export default function NewProductPage() {
+  const router = useRouter();
+
+  const fileInputRef = useRef(null);
+  const imagesRef = useRef([]);
+
+  const [formData, setFormData] = useState(INITIAL_FORM);
   const [selectedSizes, setSelectedSizes] = useState([]);
   const [selectedColors, setSelectedColors] = useState([]);
+  const [selectedImages, setSelectedImages] = useState([]);
 
-  const [notice, setNotice] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitType, setSubmitType] = useState("");
+  const [errors, setErrors] = useState({});
+  const [notice, setNotice] = useState(null);
 
-  // ===============================
-  // PRODUCT SIZES
-  // ===============================
+  // Keep the latest image list in a ref for cleanup.
+  useEffect(() => {
+    imagesRef.current = selectedImages;
+  }, [selectedImages]);
 
-  const sizes = ["XS", "S", "M", "L", "XL", "XXL"];
+  // Revoke preview URLs when leaving the page.
+  useEffect(() => {
+    return () => {
+      imagesRef.current.forEach((image) => {
+        if (image.preview) {
+          URL.revokeObjectURL(image.preview);
+        }
+      });
+    };
+  }, []);
 
-  // ===============================
-  // PRODUCT COLORS
-  // ===============================
+  // Update form fields.
+  const handleChange = (e) => {
+    const { name, value } = e.target;
 
-  const colors = [
-    { name: "Black", hex: "#171717" },
-    { name: "White", hex: "#FFFFFF" },
-    { name: "Gray", hex: "#9CA3AF" },
-    { name: "Navy", hex: "#1E3A8A" },
-    { name: "Beige", hex: "#D6C4A8" },
-    { name: "Olive", hex: "#69734A" },
-    { name: "Brown", hex: "#795548" },
-    { name: "Red", hex: "#B91C1C" },
-  ];
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
 
-  // ===============================
-  // SIZE TOGGLE
-  // ===============================
+    setErrors((prev) => ({
+      ...prev,
+      [name]: "",
+    }));
+  };
 
+  // Toggle size.
   const toggleSize = (size) => {
     setSelectedSizes((prev) =>
       prev.includes(size)
         ? prev.filter((item) => item !== size)
         : [...prev, size]
     );
+
+    setErrors((prev) => ({
+      ...prev,
+      sizes: "",
+    }));
   };
 
-  // ===============================
-  // COLOR TOGGLE
-  // ===============================
-
+  // Toggle color.
   const toggleColor = (color) => {
     setSelectedColors((prev) =>
-      prev.includes(color.name)
-        ? prev.filter((item) => item !== color.name)
-        : [...prev, color.name]
+      prev.some((item) => item.name === color.name)
+        ? prev.filter((item) => item.name !== color.name)
+        : [...prev, color]
+    );
+
+    setErrors((prev) => ({
+      ...prev,
+      colors: "",
+    }));
+  };
+
+  // Handle image selection.
+  const handleImageSelect = (event) => {
+    const files = Array.from(event.target.files || []);
+
+    if (!files.length) return;
+
+    const remainingSlots = MAX_IMAGES - selectedImages.length;
+
+    if (remainingSlots <= 0) {
+      setNotice({
+        type: "error",
+        message: `Maximum ${MAX_IMAGES} images allowed.`,
+      });
+
+      event.target.value = "";
+      return;
+    }
+
+    const validFiles = [];
+    const rejectedMessages = [];
+
+    files.forEach((file) => {
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        rejectedMessages.push(`${file.name}: unsupported file type`);
+        return;
+      }
+
+      if (file.size > MAX_IMAGE_SIZE) {
+        rejectedMessages.push(`${file.name}: exceeds 5 MB`);
+        return;
+      }
+
+      validFiles.push(file);
+    });
+
+    const filesToAdd = validFiles.slice(0, remainingSlots);
+
+    const newImages = filesToAdd.map((file) => ({
+      id: crypto.randomUUID(),
+      file,
+      preview: URL.createObjectURL(file),
+      name: file.name,
+      size: file.size,
+    }));
+
+    setSelectedImages((prev) => [...prev, ...newImages]);
+
+    if (filesToAdd.length < validFiles.length) {
+      rejectedMessages.push(`Only ${remainingSlots} additional images can be added.`);
+    }
+
+    if (rejectedMessages.length > 0) {
+      setNotice({
+        type: "error",
+        message: rejectedMessages.join(". "),
+      });
+    } else if (filesToAdd.length > 0) {
+      setNotice({
+        type: "success",
+        message: `${filesToAdd.length} image(s) added successfully.`,
+      });
+    }
+
+    setErrors((prev) => ({
+      ...prev,
+      images: "",
+    }));
+
+    // Allow selecting the same file again.
+    event.target.value = "";
+  };
+
+  // Remove selected image.
+  const removeImage = (imageId) => {
+    const imageToRemove = selectedImages.find(
+      (image) => image.id === imageId
+    );
+
+    if (imageToRemove?.preview) {
+      URL.revokeObjectURL(imageToRemove.preview);
+    }
+
+    setSelectedImages((prev) =>
+      prev.filter((image) => image.id !== imageId)
     );
   };
 
-  // ===============================
-  // UI ONLY SAVE HANDLER
-  // ===============================
+  // Form validation.
+  const validateForm = () => {
+    const newErrors = {};
 
-  const handleSave = (type) => {
-    setNotice(
-      type === "draft"
-        ? "Save Draft functionality will be connected in the next step."
-        : "Publish functionality will be connected in the next step."
-    );
+    if (!formData.name.trim()) {
+      newErrors.name = "Product name is required.";
+    }
+
+    if (!formData.sku.trim()) {
+      newErrors.sku = "SKU is required.";
+    }
+
+    if (!formData.category) {
+      newErrors.category = "Please select a category.";
+    }
+
+    if (
+      formData.regularPrice === "" ||
+      Number(formData.regularPrice) <= 0
+    ) {
+      newErrors.regularPrice = "Regular price must be greater than 0.";
+    }
+
+    if (
+      formData.salePrice !== "" &&
+      Number(formData.salePrice) < 0
+    ) {
+      newErrors.salePrice = "Sale price cannot be negative.";
+    }
+
+    if (
+      formData.salePrice !== "" &&
+      Number(formData.salePrice) >= Number(formData.regularPrice)
+    ) {
+      newErrors.salePrice = "Sale price must be lower than regular price.";
+    }
+
+    if (
+      formData.stock === "" ||
+      Number(formData.stock) < 0 ||
+      !Number.isInteger(Number(formData.stock))
+    ) {
+      newErrors.stock = "Stock must be a valid non-negative whole number.";
+    }
+
+    if (selectedSizes.length === 0) {
+      newErrors.sizes = "Select at least one size.";
+    }
+
+    if (selectedColors.length === 0) {
+      newErrors.colors = "Select at least one color.";
+    }
+
+    if (selectedImages.length === 0) {
+      newErrors.images = "Upload at least one product image.";
+    }
+
+    if (selectedImages.length > MAX_IMAGES) {
+      newErrors.images = `Maximum ${MAX_IMAGES} images are allowed.`;
+    }
+
+    selectedImages.forEach((image) => {
+      if (image.file.size > MAX_IMAGE_SIZE) {
+        newErrors.images = "Each image must be under 5 MB.";
+      }
+    });
+
+    setErrors(newErrors);
+
+    return Object.keys(newErrors).length === 0;
   };
 
-  // ===============================
-  // COMMON INPUT CLASS
-  // ===============================
+  // Submit product to backend.
+  const handleSave = async (saveType) => {
+    if (isSubmitting) return;
 
-  const inputClass =
-    "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-gray-900 focus:ring-2 focus:ring-gray-900/5";
+    setNotice(null);
 
-  const labelClass =
-    "mb-2 block text-sm font-semibold text-gray-700";
+    if (!validateForm()) {
+      setNotice({
+        type: "error",
+        message: "Please check the form and fix the highlighted errors.",
+      });
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmitType(saveType);
+
+    try {
+      const finalStatus =
+        saveType === "draft"
+          ? "draft"
+          : formData.status === "draft"
+            ? "active"
+            : formData.status;
+
+      const productData = {
+        name: formData.name.trim(),
+        sku: formData.sku.trim().toUpperCase(),
+        description: formData.description.trim(),
+        category: formData.category,
+        brand: formData.brand.trim() || "VELOR",
+        price: Number(formData.regularPrice),
+        salePrice:
+          formData.salePrice !== ""
+            ? Number(formData.salePrice)
+            : null,
+        stock: Number(formData.stock),
+        status: finalStatus,
+        featured: Boolean(formData.featured),
+        sizes: selectedSizes,
+        colors: selectedColors,
+      };
+
+      const formDataToSend = new FormData();
+
+      formDataToSend.append("product", JSON.stringify(productData));
+
+      selectedImages.forEach((image) => {
+        formDataToSend.append("images", image.file);
+      });
+
+      const response = await fetch(`${API_URL}/api/v1/products`, {
+        method: "POST",
+        body: formDataToSend,
+        credentials: "include",
+      });
+
+      let result;
+
+      try {
+        result = await response.json();
+      } catch {
+        result = {};
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          result.message ||
+            result.error ||
+            `Product creation failed (${response.status})`
+        );
+      }
+
+      setNotice({
+        type: "success",
+        message:
+          saveType === "draft"
+            ? "Product saved as draft successfully!"
+            : "Product published successfully!",
+      });
+
+      // Redirect after successful creation.
+      setTimeout(() => {
+        router.push("/admin/products");
+        router.refresh();
+      }, 1000);
+    } catch (error) {
+      console.error("Create product error:", error);
+
+      setNotice({
+        type: "error",
+        message:
+          error.message ||
+          "Something went wrong while creating the product.",
+      });
+    } finally {
+      setIsSubmitting(false);
+      setSubmitType("");
+    }
+  };
+
+  const salePrice = Number(formData.salePrice);
+  const regularPrice = Number(formData.regularPrice);
+
+  const discountPercentage =
+    formData.salePrice !== "" &&
+    regularPrice > 0 &&
+    salePrice >= 0 &&
+    salePrice < regularPrice
+      ? Math.round(((regularPrice - salePrice) / regularPrice) * 100)
+      : 0;
 
   return (
-    <div className="min-h-screen bg-[#F8F9FB]">
+    <div className="min-h-screen bg-[#f8f9fb] text-gray-900">
+      {/* Page container */}
+      <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
 
-      {/* ========================================= */}
-      {/* PAGE CONTAINER */}
-      {/* ========================================= */}
-
-      <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-
-        {/* ========================================= */}
-        {/* BREADCRUMB */}
-        {/* ========================================= */}
-
-        <div className="mb-6 flex flex-wrap items-center gap-2 text-sm text-gray-500">
-          <Link
-            href="/admin"
-            className="transition hover:text-gray-900"
-          >
-            Dashboard
-          </Link>
-
-          <span>/</span>
-
+        {/* Header */}
+        <div className="mb-8">
           <Link
             href="/admin/products"
-            className="transition hover:text-gray-900"
-          >
-            Products
-          </Link>
-
-          <span>/</span>
-
-          <span className="font-medium text-gray-900">
-            Add New Product
-          </span>
-        </div>
-
-        {/* ========================================= */}
-        {/* PAGE HEADER */}
-        {/* ========================================= */}
-
-        <div className="mb-8 flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-
-          {/* Title */}
-          <div>
-            <Link
-              href="/admin/products"
-              className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-gray-500 transition hover:text-gray-900"
-            >
-              <ArrowLeft size={16} />
-              Back to Products
-            </Link>
-
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gray-900 text-white shadow-lg shadow-gray-900/10">
-                <Package size={22} />
-              </div>
-
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-                  Add New Product
-                </h1>
-
-                <p className="mt-1 text-sm text-gray-500">
-                  Create and manage a new product for your store.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Header Actions */}
-          <div className="flex flex-wrap items-center gap-3">
-
-            <Link
-              href="/admin/products"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-            >
-              <ArrowLeft size={16} />
-              Cancel
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => handleSave("draft")}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 transition hover:bg-gray-50"
-            >
-              <Save size={16} />
-              Save Draft
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSave("publish")}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-gray-900/10 transition hover:bg-gray-700"
-            >
-              <Check size={16} />
-              Publish Product
-            </button>
-          </div>
-        </div>
-
-        {/* ========================================= */}
-        {/* UI NOTICE */}
-        {/* ========================================= */}
-
-        {notice && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-700">
-            <Info size={18} className="mt-0.5 shrink-0" />
-
-            <div className="flex-1">
-              {notice}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setNotice("")}
-              className="text-blue-500 hover:text-blue-800"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
-
-        {/* ========================================= */}
-        {/* MAIN FORM LAYOUT */}
-        {/* ========================================= */}
-
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-
-          {/* ========================================= */}
-          {/* LEFT COLUMN */}
-          {/* ========================================= */}
-
-          <div className="space-y-6 xl:col-span-2">
-
-            {/* ========================================= */}
-            {/* BASIC INFORMATION */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              {/* Section Header */}
-              <div className="border-b border-gray-100 px-5 py-5 sm:px-6">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <Package size={19} />
-                  </div>
-
-                  <div>
-                    <h2 className="text-base font-bold text-gray-900">
-                      Basic Information
-                    </h2>
-
-                    <p className="mt-1 text-xs text-gray-500">
-                      Enter the main details of your product.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Form Content */}
-              <div className="space-y-5 p-5 sm:p-6">
-
-                {/* Product Name */}
-                <div>
-                  <label className={labelClass}>
-                    Product Name
-                    <span className="ml-1 text-red-500">*</span>
-                  </label>
-
-                  <input
-                    type="text"
-                    value={productName}
-                    onChange={(e) => setProductName(e.target.value)}
-                    placeholder="e.g. Premium Oversized T-Shirt"
-                    className={inputClass}
-                  />
-
-                  <p className="mt-2 text-xs text-gray-400">
-                    Use a clear and descriptive product name.
-                  </p>
-                </div>
-
-                {/* SKU + Brand */}
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-
-                  {/* SKU */}
-                  <div>
-                    <label className={labelClass}>
-                      SKU
-                      <span className="ml-1 text-red-500">*</span>
-                    </label>
-
-                    <input
-                      type="text"
-                      value={sku}
-                      onChange={(e) => setSku(e.target.value)}
-                      placeholder="VEL-TS-001"
-                      className={inputClass}
-                    />
-                  </div>
-
-                  {/* Brand */}
-                  <div>
-                    <label className={labelClass}>
-                      Brand
-                    </label>
-
-                    <input
-                      type="text"
-                      value={brand}
-                      onChange={(e) => setBrand(e.target.value)}
-                      placeholder="VELOR"
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-
-                {/* Category */}
-                <div>
-                  <label className={labelClass}>
-                    Category
-                    <span className="ml-1 text-red-500">*</span>
-                  </label>
-
-                  <div className="relative">
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className={`${inputClass} appearance-none pr-10`}
-                    >
-                      <option value="">
-                        Select a category
-                      </option>
-
-                      <option value="T-Shirts">
-                        T-Shirts
-                      </option>
-
-                      <option value="Hoodies">
-                        Hoodies
-                      </option>
-
-                      <option value="Pants">
-                        Pants
-                      </option>
-
-                      <option value="Jackets">
-                        Jackets
-                      </option>
-
-                      <option value="Shirts">
-                        Shirts
-                      </option>
-
-                      <option value="Sweatshirts">
-                        Sweatshirts
-                      </option>
-
-                      <option value="Accessories">
-                        Accessories
-                      </option>
-                    </select>
-
-                    <ChevronDown
-                      size={17}
-                      className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
-                    />
-                  </div>
-                </div>
-
-                {/* Description */}
-                <div>
-                  <label className={labelClass}>
-                    Product Description
-                  </label>
-
-                  <textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    rows={5}
-                    placeholder="Describe your product, materials, fit, features and details..."
-                    className={`${inputClass} resize-y`}
-                  />
-
-                  <div className="mt-2 flex items-center justify-between">
-                    <p className="text-xs text-gray-400">
-                      Provide useful details for your customers.
-                    </p>
-
-                    <span className="text-xs text-gray-400">
-                      {description.length} characters
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* ========================================= */}
-            {/* PRODUCT IMAGES */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              {/* Header */}
-              <div className="border-b border-gray-100 px-5 py-5 sm:px-6">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
-                    <ImagePlus size={19} />
-                  </div>
-
-                  <div>
-                    <h2 className="text-base font-bold text-gray-900">
-                      Product Images
-                    </h2>
-
-                    <p className="mt-1 text-xs text-gray-500">
-                      Add product photos to showcase your item.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Image Upload UI */}
-              <div className="p-5 sm:p-6">
-
-                <div className="rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50/70 p-6 sm:p-8">
-
-                  <div className="mx-auto flex max-w-md flex-col items-center text-center">
-
-                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-gray-700 shadow-sm">
-                      <Upload size={25} />
-                    </div>
-
-                    <h3 className="mt-4 text-sm font-bold text-gray-900">
-                      Upload Product Images
-                    </h3>
-
-                    <p className="mt-2 text-sm leading-6 text-gray-500">
-                      Drag and drop your images here, or browse files from your computer.
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setNotice(
-                          "Image upload and preview will be implemented in Step 3."
-                        )
-                      }
-                      className="mt-5 inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-800 shadow-sm transition hover:bg-gray-50"
-                    >
-                      <ImagePlus size={16} />
-                      Browse Images
-                    </button>
-
-                    <p className="mt-4 text-xs text-gray-400">
-                      JPG, PNG, WEBP · Image upload will be enabled in Step 3
-                    </p>
-                  </div>
-                </div>
-
-                {/* Image Placeholder */}
-                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-
-                  {/* Main Image Placeholder */}
-                  <div className="relative aspect-square overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
-                    <div className="flex h-full flex-col items-center justify-center gap-2 text-gray-300">
-                      <ImagePlus size={25} />
-                      <span className="text-xs font-medium">
-                        Main Image
-                      </span>
-                    </div>
-
-                    <span className="absolute left-2 top-2 rounded-md bg-gray-900 px-2 py-1 text-[10px] font-semibold text-white">
-                      Primary
-                    </span>
-                  </div>
-
-                  {/* Additional Placeholders */}
-                  {[1, 2, 3].map((item) => (
-                    <div
-                      key={item}
-                      className="relative aspect-square overflow-hidden rounded-xl border border-gray-200 bg-gray-50"
-                    >
-                      <div className="flex h-full flex-col items-center justify-center gap-2 text-gray-300">
-                        <Plus size={24} />
-
-                        <span className="text-xs font-medium">
-                          Image {item + 1}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* ========================================= */}
-            {/* SIZE VARIANTS */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              {/* Header */}
-              <div className="border-b border-gray-100 px-5 py-5 sm:px-6">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-                    <Shirt size={19} />
-                  </div>
-
-                  <div>
-                    <h2 className="text-base font-bold text-gray-900">
-                      Product Sizes
-                    </h2>
-
-                    <p className="mt-1 text-xs text-gray-500">
-                      Select the available sizes for this product.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Size Selector */}
-              <div className="p-5 sm:p-6">
-
-                <label className={labelClass}>
-                  Available Sizes
-                </label>
-
-                <div className="flex flex-wrap gap-3">
-                  {sizes.map((size) => {
-                    const isSelected = selectedSizes.includes(size);
-
-                    return (
-                      <button
-                        key={size}
-                        type="button"
-                        onClick={() => toggleSize(size)}
-                        className={`flex h-12 min-w-12 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition ${
-                          isSelected
-                            ? "border-gray-900 bg-gray-900 text-white"
-                            : "border-gray-200 bg-white text-gray-700 hover:border-gray-400"
-                        }`}
-                      >
-                        {size}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <p className="mt-4 text-xs text-gray-400">
-                  Selected:{" "}
-                  {selectedSizes.length
-                    ? selectedSizes.join(", ")
-                    : "No sizes selected"}
-                </p>
-              </div>
-            </section>
-
-            {/* ========================================= */}
-            {/* COLOR VARIANTS */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              {/* Header */}
-              <div className="border-b border-gray-100 px-5 py-5 sm:px-6">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-pink-50 text-pink-600">
-                    <Palette size={19} />
-                  </div>
-
-                  <div>
-                    <h2 className="text-base font-bold text-gray-900">
-                      Product Colors
-                    </h2>
-
-                    <p className="mt-1 text-xs text-gray-500">
-                      Select the available colors.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Colors */}
-              <div className="p-5 sm:p-6">
-
-                <label className={labelClass}>
-                  Available Colors
-                </label>
-
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {colors.map((color) => {
-                    const isSelected = selectedColors.includes(color.name);
-
-                    return (
-                      <button
-                        key={color.name}
-                        type="button"
-                        onClick={() => toggleColor(color)}
-                        className={`flex items-center gap-3 rounded-xl border p-3 transition ${
-                          isSelected
-                            ? "border-gray-900 bg-gray-50 ring-1 ring-gray-900"
-                            : "border-gray-200 hover:border-gray-400"
-                        }`}
-                      >
-                        {/* Color */}
-                        <div
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-black/10"
-                          style={{ backgroundColor: color.hex }}
-                        >
-                          {isSelected && (
-                            <Check
-                              size={14}
-                              className={
-                                color.hex === "#FFFFFF"
-                                  ? "text-gray-900"
-                                  : "text-white"
-                              }
-                            />
-                          )}
-                        </div>
-
-                        {/* Name */}
-                        <span className="truncate text-xs font-semibold text-gray-700">
-                          {color.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <p className="mt-4 text-xs text-gray-400">
-                  Selected colors:{" "}
-                  {selectedColors.length
-                    ? selectedColors.join(", ")
-                    : "No colors selected"}
-                </p>
-              </div>
-            </section>
-
-          </div>
-
-          {/* ========================================= */}
-          {/* RIGHT COLUMN */}
-          {/* ========================================= */}
-
-          <div className="space-y-6">
-
-            {/* ========================================= */}
-            {/* PRODUCT STATUS */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              {/* Header */}
-              <div className="border-b border-gray-100 px-5 py-5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-600">
-                    <Layers3 size={19} />
-                  </div>
-
-                  <div>
-                    <h2 className="text-base font-bold text-gray-900">
-                      Product Status
-                    </h2>
-
-                    <p className="mt-1 text-xs text-gray-500">
-                      Control product visibility.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Status */}
-              <div className="p-5">
-
-                <label className={labelClass}>
-                  Status
-                </label>
-
-                <div className="relative">
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    className={`${inputClass} appearance-none pr-10`}
-                  >
-                    <option value="active">
-                      Active
-                    </option>
-
-                    <option value="draft">
-                      Draft
-                    </option>
-
-                    <option value="archived">
-                      Archived
-                    </option>
-                  </select>
-
-                  <ChevronDown
-                    size={17}
-                    className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
-                  />
-                </div>
-
-                {/* Status Info */}
-                <div className="mt-4 rounded-xl bg-gray-50 p-3">
-                  <div className="flex items-start gap-2">
-                    <Info
-                      size={15}
-                      className="mt-0.5 shrink-0 text-gray-400"
-                    />
-
-                    <p className="text-xs leading-5 text-gray-500">
-                      {status === "active"
-                        ? "Active products are intended to be available in your store."
-                        : status === "draft"
-                        ? "Draft products are saved for later publishing."
-                        : "Archived products are intended to be hidden from active listings."}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* ========================================= */}
-            {/* PRICING */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              {/* Header */}
-              <div className="border-b border-gray-100 px-5 py-5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                    <DollarSign size={19} />
-                  </div>
-
-                  <div>
-                    <h2 className="text-base font-bold text-gray-900">
-                      Pricing
-                    </h2>
-
-                    <p className="mt-1 text-xs text-gray-500">
-                      Set product prices in BDT.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Price Fields */}
-              <div className="space-y-5 p-5">
-
-                {/* Regular Price */}
-                <div>
-                  <label className={labelClass}>
-                    Regular Price (৳)
-                    <span className="ml-1 text-red-500">*</span>
-                  </label>
-
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-medium text-gray-400">
-                      ৳
-                    </span>
-
-                    <input
-                      type="number"
-                      min="0"
-                      value={regularPrice}
-                      onChange={(e) => setRegularPrice(e.target.value)}
-                      placeholder="1490"
-                      className={`${inputClass} pl-9`}
-                    />
-                  </div>
-                </div>
-
-                {/* Sale Price */}
-                <div>
-                  <label className={labelClass}>
-                    Sale Price (৳)
-                  </label>
-
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-medium text-gray-400">
-                      ৳
-                    </span>
-
-                    <input
-                      type="number"
-                      min="0"
-                      value={salePrice}
-                      onChange={(e) => setSalePrice(e.target.value)}
-                      placeholder="1290"
-                      className={`${inputClass} pl-9`}
-                    />
-                  </div>
-
-                  <p className="mt-2 text-xs text-gray-400">
-                    Optional promotional price.
-                  </p>
-                </div>
-
-                {/* Price Preview */}
-                {regularPrice && (
-                  <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
-                    <p className="text-xs font-medium text-emerald-700">
-                      Price Preview
-                    </p>
-
-                    <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                      <span className="text-xl font-bold text-gray-900">
-                        ৳
-                        {salePrice &&
-                        Number(salePrice) > 0 &&
-                        Number(salePrice) < Number(regularPrice)
-                          ? salePrice
-                          : regularPrice}
-                      </span>
-
-                      {salePrice &&
-                        Number(salePrice) > 0 &&
-                        Number(salePrice) < Number(regularPrice) && (
-                          <span className="text-sm text-gray-400 line-through">
-                            ৳{regularPrice}
-                          </span>
-                        )}
-                    </div>
-
-                    {salePrice &&
-                      Number(salePrice) > 0 &&
-                      Number(salePrice) < Number(regularPrice) && (
-                        <p className="mt-2 text-xs font-semibold text-emerald-700">
-                          {Math.round(
-                            ((Number(regularPrice) -
-                              Number(salePrice)) /
-                              Number(regularPrice)) *
-                              100
-                          )}
-                          % discount
-                        </p>
-                      )}
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* ========================================= */}
-            {/* INVENTORY */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              {/* Header */}
-              <div className="border-b border-gray-100 px-5 py-5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-                    <Box size={19} />
-                  </div>
-
-                  <div>
-                    <h2 className="text-base font-bold text-gray-900">
-                      Inventory
-                    </h2>
-
-                    <p className="mt-1 text-xs text-gray-500">
-                      Manage product stock.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Inventory Content */}
-              <div className="p-5">
-
-                <label className={labelClass}>
-                  Stock Quantity
-                </label>
-
-                <input
-                  type="number"
-                  min="0"
-                  value={stock}
-                  onChange={(e) => setStock(e.target.value)}
-                  placeholder="50"
-                  className={inputClass}
-                />
-
-                {/* Stock Preview */}
-                <div className="mt-4 flex items-center justify-between rounded-xl bg-gray-50 p-3">
-                  <span className="text-xs font-medium text-gray-500">
-                    Stock Preview
-                  </span>
-
-                  <span className="text-sm font-bold text-gray-900">
-                    {stock || 0} Units
-                  </span>
-                </div>
-
-                <div className="mt-3 flex items-start gap-2">
-                  <Info
-                    size={14}
-                    className="mt-0.5 shrink-0 text-gray-400"
-                  />
-
-                  <p className="text-xs leading-5 text-gray-400">
-                    Inventory management and stock alerts will be connected in a later step.
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* ========================================= */}
-            {/* FEATURED PRODUCT */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              <div className="p-5">
-
-                <div className="flex items-start justify-between gap-4">
-
-                  {/* Featured Info */}
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-yellow-50 text-yellow-600">
-                      <Star size={19} />
-                    </div>
-
-                    <div>
-                      <h2 className="text-sm font-bold text-gray-900">
-                        Featured Product
-                      </h2>
-
-                      <p className="mt-1 text-xs leading-5 text-gray-500">
-                        Highlight this product in your store.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => setFeatured((prev) => !prev)}
-                    className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-                      featured ? "bg-gray-900" : "bg-gray-200"
-                    }`}
-                    aria-label="Toggle featured product"
-                  >
-                    <span
-                      className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition ${
-                        featured ? "left-6" : "left-1"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {featured && (
-                  <div className="mt-4 flex items-center gap-2 rounded-xl bg-yellow-50 p-3 text-xs text-yellow-700">
-                    <Sparkles size={15} />
-                    This product will be marked as featured.
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* ========================================= */}
-            {/* SUMMARY */}
-            {/* ========================================= */}
-
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-
-              <div className="border-b border-gray-100 px-5 py-4">
-                <h2 className="text-sm font-bold text-gray-900">
-                  Product Summary
-                </h2>
-              </div>
-
-              <div className="space-y-4 p-5">
-
-                {/* Name */}
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-xs text-gray-500">
-                    Product
-                  </span>
-
-                  <span className="max-w-[170px] break-words text-right text-xs font-semibold text-gray-900">
-                    {productName || "Not specified"}
-                  </span>
-                </div>
-
-                <div className="h-px bg-gray-100" />
-
-                {/* SKU */}
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-xs text-gray-500">
-                    SKU
-                  </span>
-
-                  <span className="text-xs font-semibold text-gray-900">
-                    {sku || "Not specified"}
-                  </span>
-                </div>
-
-                <div className="h-px bg-gray-100" />
-
-                {/* Category */}
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-xs text-gray-500">
-                    Category
-                  </span>
-
-                  <span className="text-xs font-semibold text-gray-900">
-                    {category || "Not selected"}
-                  </span>
-                </div>
-
-                <div className="h-px bg-gray-100" />
-
-                {/* Status */}
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-gray-500">
-                    Status
-                  </span>
-
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
-                      status === "active"
-                        ? "bg-green-50 text-green-700"
-                        : status === "draft"
-                        ? "bg-gray-100 text-gray-600"
-                        : "bg-orange-50 text-orange-700"
-                    }`}
-                  >
-                    {status}
-                  </span>
-                </div>
-
-                <div className="h-px bg-gray-100" />
-
-                {/* Price */}
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-gray-500">
-                    Price
-                  </span>
-
-                  <span className="text-sm font-bold text-gray-900">
-                    ৳{salePrice || regularPrice || "0"}
-                  </span>
-                </div>
-
-                <div className="h-px bg-gray-100" />
-
-                {/* Stock */}
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-gray-500">
-                    Stock
-                  </span>
-
-                  <span className="text-xs font-semibold text-gray-900">
-                    {stock || "0"} Units
-                  </span>
-                </div>
-
-                <div className="h-px bg-gray-100" />
-
-                {/* Sizes */}
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-xs text-gray-500">
-                    Sizes
-                  </span>
-
-                  <span className="max-w-[170px] text-right text-xs font-semibold text-gray-900">
-                    {selectedSizes.length
-                      ? selectedSizes.join(", ")
-                      : "None selected"}
-                  </span>
-                </div>
-
-                <div className="h-px bg-gray-100" />
-
-                {/* Colors */}
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-xs text-gray-500">
-                    Colors
-                  </span>
-
-                  <span className="max-w-[170px] text-right text-xs font-semibold text-gray-900">
-                    {selectedColors.length
-                      ? selectedColors.join(", ")
-                      : "None selected"}
-                  </span>
-                </div>
-              </div>
-            </section>
-
-          </div>
-        </div>
-
-        {/* ========================================= */}
-        {/* BOTTOM ACTIONS */}
-        {/* ========================================= */}
-
-        <div className="mt-8 flex flex-col-reverse gap-3 border-t border-gray-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-
-          <Link
-            href="/admin/products"
-            className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
+            className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-gray-500 transition hover:text-gray-900"
           >
             <ArrowLeft size={16} />
             Back to Products
           </Link>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+            <div>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="rounded-full bg-black px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-white">
+                  VELOR OUTFITS
+                </span>
+
+                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+                  Product Management
+                </span>
+              </div>
+
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                Add New Product
+              </h1>
+
+              <p className="mt-2 text-sm text-gray-500">
+                Create and manage a new product in your store.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/admin/products"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+              >
+                <Eye size={16} />
+                View Products
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => handleSave("draft")}
+                disabled={isSubmitting}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSubmitting && submitType === "draft" ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Save size={16} />
+                )}
+                Save Draft
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSave("publish")}
+                disabled={isSubmitting}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-black px-5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSubmitting && submitType === "publish" ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Plus size={17} />
+                )}
+                Publish Product
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Notification */}
+        {notice && (
+          <div
+            className={`mb-6 flex items-start gap-3 rounded-2xl border p-4 ${
+              notice.type === "success"
+                ? "border-green-200 bg-green-50 text-green-800"
+                : "border-red-200 bg-red-50 text-red-800"
+            }`}
+          >
+            {notice.type === "success" ? (
+              <CheckCircle2 className="mt-0.5 shrink-0" size={18} />
+            ) : (
+              <AlertCircle className="mt-0.5 shrink-0" size={18} />
+            )}
+
+            <p className="text-sm font-medium">{notice.message}</p>
 
             <button
               type="button"
-              onClick={() => handleSave("draft")}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-3 text-sm font-semibold text-gray-800 transition hover:bg-gray-50"
+              onClick={() => setNotice(null)}
+              className="ml-auto shrink-0"
             >
-              <Save size={16} />
+              <X size={17} />
+            </button>
+          </div>
+        )}
+
+        {/* Main layout */}
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_350px]">
+
+          {/* Main column */}
+          <div className="space-y-6">
+
+            {/* Basic information */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100">
+                  <Package size={19} />
+                </div>
+
+                <div>
+                  <h2 className="text-lg font-bold">Basic Information</h2>
+                  <p className="text-sm text-gray-500">
+                    Product name and essential details
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-5">
+                {/* Product name */}
+                <div>
+                  <label className="mb-2 block text-sm font-semibold">
+                    Product Name <span className="text-red-500">*</span>
+                  </label>
+
+                  <input
+                    type="text"
+                    name="name"
+                    value={formData.name}
+                    onChange={handleChange}
+                    placeholder="e.g. Premium Oversized Cotton T-Shirt"
+                    className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-black focus:ring-2 focus:ring-black/5 ${
+                      errors.name ? "border-red-400" : "border-gray-200"
+                    }`}
+                  />
+
+                  {errors.name && (
+                    <p className="mt-1.5 text-xs text-red-500">
+                      {errors.name}
+                    </p>
+                  )}
+                </div>
+
+                {/* SKU & Brand */}
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold">
+                      SKU <span className="text-red-500">*</span>
+                    </label>
+
+                    <input
+                      type="text"
+                      name="sku"
+                      value={formData.sku}
+                      onChange={handleChange}
+                      placeholder="VEL-TS-001"
+                      className={`w-full rounded-xl border px-4 py-3 text-sm uppercase outline-none focus:border-black ${
+                        errors.sku ? "border-red-400" : "border-gray-200"
+                      }`}
+                    />
+
+                    {errors.sku && (
+                      <p className="mt-1.5 text-xs text-red-500">
+                        {errors.sku}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold">
+                      Brand
+                    </label>
+
+                    <input
+                      type="text"
+                      name="brand"
+                      value={formData.brand}
+                      onChange={handleChange}
+                      placeholder="VELOR"
+                      className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-black"
+                    />
+                  </div>
+                </div>
+
+                {/* Category */}
+                <div>
+                  <label className="mb-2 block text-sm font-semibold">
+                    Category <span className="text-red-500">*</span>
+                  </label>
+
+                  <select
+                    name="category"
+                    value={formData.category}
+                    onChange={handleChange}
+                    className={`w-full rounded-xl border bg-white px-4 py-3 text-sm outline-none focus:border-black ${
+                      errors.category ? "border-red-400" : "border-gray-200"
+                    }`}
+                  >
+                    <option value="">Select product category</option>
+
+                    {CATEGORIES.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                  </select>
+
+                  {errors.category && (
+                    <p className="mt-1.5 text-xs text-red-500">
+                      {errors.category}
+                    </p>
+                  )}
+                </div>
+
+                {/* Description */}
+                <div>
+                  <label className="mb-2 block text-sm font-semibold">
+                    Product Description
+                  </label>
+
+                  <textarea
+                    name="description"
+                    value={formData.description}
+                    onChange={handleChange}
+                    rows={5}
+                    placeholder="Describe your product, materials, fit, style and other details..."
+                    className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm leading-6 outline-none focus:border-black"
+                  />
+
+                  <div className="mt-1 flex justify-between text-xs text-gray-400">
+                    <span>
+                      Write a clear description of your product.
+                    </span>
+
+                    <span>{formData.description.length} characters</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Images */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100">
+                  <ImagePlus size={19} />
+                </div>
+
+                <div>
+                  <h2 className="text-lg font-bold">Product Images</h2>
+                  <p className="text-sm text-gray-500">
+                    Upload product images for your store
+                  </p>
+                </div>
+              </div>
+
+              {/* Upload box */}
+              <div
+                onClick={() => {
+                  if (selectedImages.length < MAX_IMAGES) {
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className={`cursor-pointer rounded-2xl border-2 border-dashed p-7 text-center transition sm:p-10 ${
+                  selectedImages.length >= MAX_IMAGES
+                    ? "cursor-not-allowed border-gray-200 bg-gray-50"
+                    : "border-gray-300 hover:border-black hover:bg-gray-50"
+                }`}
+              >
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gray-100">
+                  <Upload size={23} className="text-gray-600" />
+                </div>
+
+                <p className="font-semibold">
+                  Click to upload or drag images here
+                </p>
+
+                <p className="mt-2 text-sm text-gray-500">
+                  PNG, JPG or WebP · Max 5 MB per image
+                </p>
+
+                <p className="mt-1 text-xs text-gray-400">
+                  {selectedImages.length} of {MAX_IMAGES} images uploaded
+                </p>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  hidden
+                  onChange={handleImageSelect}
+                  disabled={selectedImages.length >= MAX_IMAGES}
+                />
+              </div>
+
+              {errors.images && (
+                <p className="mt-2 text-sm text-red-500">
+                  {errors.images}
+                </p>
+              )}
+
+              {/* Preview */}
+              {selectedImages.length > 0 && (
+                <div className="mt-5">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="text-sm font-semibold">
+                      Uploaded Images
+                    </h3>
+
+                    <span className="text-xs text-gray-400">
+                      First image will be the main image
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                    {selectedImages.map((image, index) => (
+                      <div
+                        key={image.id}
+                        className="group relative aspect-square overflow-hidden rounded-xl border border-gray-200 bg-gray-100"
+                      >
+                        <img
+                          src={image.preview}
+                          alt={image.name}
+                          className="h-full w-full object-cover"
+                        />
+
+                        {index === 0 && (
+                          <span className="absolute left-2 top-2 rounded-md bg-black px-2 py-1 text-[10px] font-bold text-white">
+                            MAIN IMAGE
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeImage(image.id);
+                          }}
+                          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-red-600 shadow transition hover:bg-red-50"
+                          aria-label="Remove image"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+
+                        <div className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-2">
+                          <p className="truncate text-[10px] text-white">
+                            {image.name}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Price */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100">
+                  <DollarSign size={19} />
+                </div>
+
+                <div>
+                  <h2 className="text-lg font-bold">Pricing</h2>
+                  <p className="text-sm text-gray-500">
+                    Set your product pricing
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                {/* Regular price */}
+                <div>
+                  <label className="mb-2 block text-sm font-semibold">
+                    Regular Price (৳) <span className="text-red-500">*</span>
+                  </label>
+
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-gray-400">
+                      ৳
+                    </span>
+
+                    <input
+                      type="number"
+                      name="regularPrice"
+                      min="0"
+                      step="0.01"
+                      value={formData.regularPrice}
+                      onChange={handleChange}
+                      placeholder="0.00"
+                      className={`w-full rounded-xl border py-3 pl-9 pr-4 text-sm outline-none focus:border-black ${
+                        errors.regularPrice
+                          ? "border-red-400"
+                          : "border-gray-200"
+                      }`}
+                    />
+                  </div>
+
+                  {errors.regularPrice && (
+                    <p className="mt-1.5 text-xs text-red-500">
+                      {errors.regularPrice}
+                    </p>
+                  )}
+                </div>
+
+                {/* Sale price */}
+                <div>
+                  <label className="mb-2 block text-sm font-semibold">
+                    Sale Price (৳)
+                  </label>
+
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-gray-400">
+                      ৳
+                    </span>
+
+                    <input
+                      type="number"
+                      name="salePrice"
+                      min="0"
+                      step="0.01"
+                      value={formData.salePrice}
+                      onChange={handleChange}
+                      placeholder="Optional"
+                      className={`w-full rounded-xl border py-3 pl-9 pr-4 text-sm outline-none focus:border-black ${
+                        errors.salePrice
+                          ? "border-red-400"
+                          : "border-gray-200"
+                      }`}
+                    />
+                  </div>
+
+                  {errors.salePrice && (
+                    <p className="mt-1.5 text-xs text-red-500">
+                      {errors.salePrice}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Discount preview */}
+              {discountPercentage > 0 && (
+                <div className="mt-4 flex items-center gap-3 rounded-xl bg-green-50 p-4">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-green-100 text-green-700">
+                    <Tag size={17} />
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-semibold text-green-800">
+                      {discountPercentage}% discount
+                    </p>
+
+                    <p className="text-xs text-green-700">
+                      Customer saves{" "}
+                      {formatPrice(regularPrice - salePrice)}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Inventory */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100">
+                  <Layers3 size={19} />
+                </div>
+
+                <div>
+                  <h2 className="text-lg font-bold">Inventory</h2>
+                  <p className="text-sm text-gray-500">
+                    Stock quantity and product availability
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold">
+                  Stock Quantity <span className="text-red-500">*</span>
+                </label>
+
+                <input
+                  type="number"
+                  name="stock"
+                  min="0"
+                  step="1"
+                  value={formData.stock}
+                  onChange={handleChange}
+                  placeholder="Enter available quantity"
+                  className={`w-full rounded-xl border px-4 py-3 text-sm outline-none focus:border-black ${
+                    errors.stock ? "border-red-400" : "border-gray-200"
+                  }`}
+                />
+
+                {errors.stock && (
+                  <p className="mt-1.5 text-xs text-red-500">
+                    {errors.stock}
+                  </p>
+                )}
+
+                <p className="mt-2 text-xs text-gray-400">
+                  Enter the total available stock for this product.
+                </p>
+              </div>
+            </section>
+
+            {/* Sizes */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100">
+                  <Shirt size={19} />
+                </div>
+
+                <div>
+                  <h2 className="text-lg font-bold">Product Sizes</h2>
+                  <p className="text-sm text-gray-500">
+                    Select all available sizes
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                {SIZES.map((size) => {
+                  const selected = selectedSizes.includes(size);
+
+                  return (
+                    <button
+                      key={size}
+                      type="button"
+                      onClick={() => toggleSize(size)}
+                      className={`flex h-12 min-w-14 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition ${
+                        selected
+                          ? "border-black bg-black text-white"
+                          : "border-gray-200 bg-white text-gray-700 hover:border-gray-400"
+                      }`}
+                    >
+                      {selected && <Check size={14} className="mr-1" />}
+                      {size}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {errors.sizes && (
+                <p className="mt-2 text-sm text-red-500">
+                  {errors.sizes}
+                </p>
+              )}
+            </section>
+
+            {/* Colors */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100">
+                  <Palette size={19} />
+                </div>
+
+                <div>
+                  <h2 className="text-lg font-bold">Product Colors</h2>
+                  <p className="text-sm text-gray-500">
+                    Select available product colors
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {COLORS.map((color) => {
+                  const selected = selectedColors.some(
+                    (item) => item.name === color.name
+                  );
+
+                  return (
+                    <button
+                      key={color.name}
+                      type="button"
+                      onClick={() => toggleColor(color)}
+                      className={`flex items-center gap-3 rounded-xl border p-3 text-sm transition ${
+                        selected
+                          ? "border-black bg-gray-50 ring-1 ring-black"
+                          : "border-gray-200 hover:border-gray-400"
+                      }`}
+                    >
+                      <span
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-black/10"
+                        style={{ backgroundColor: color.hex }}
+                      >
+                        {selected && (
+                          <Check
+                            size={14}
+                            className={
+                              color.hex === "#FFFFFF" ||
+                              color.hex === "#D6C3A5" ||
+                              color.hex === "#9CA3AF"
+                                ? "text-black"
+                                : "text-white"
+                            }
+                          />
+                        )}
+                      </span>
+
+                      <span className="font-medium">{color.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {errors.colors && (
+                <p className="mt-2 text-sm text-red-500">
+                  {errors.colors}
+                </p>
+              )}
+            </section>
+          </div>
+
+          {/* Sidebar */}
+          <aside className="space-y-6">
+
+            {/* Product status */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+              <div className="mb-5 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gray-100">
+                  <Sparkles size={17} />
+                </div>
+
+                <h2 className="font-bold">Product Status</h2>
+              </div>
+
+              <label className="mb-2 block text-sm font-semibold">
+                Status
+              </label>
+
+              <select
+                name="status"
+                value={formData.status}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-black"
+              >
+                <option value="active">Active</option>
+                <option value="draft">Draft</option>
+                <option value="archived">Archived</option>
+              </select>
+
+              <div className="mt-4 rounded-xl bg-gray-50 p-3">
+                <div className="flex items-start gap-2">
+                  <Info size={15} className="mt-0.5 shrink-0 text-gray-500" />
+
+                  <p className="text-xs leading-5 text-gray-500">
+                    Active products can be displayed in your online store.
+                    Draft products are saved but not publicly displayed.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Featured */}
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                  <Star size={18} />
+                </div>
+
+                <div className="flex-1">
+                  <h2 className="font-bold">Featured Product</h2>
+                  <p className="text-xs text-gray-500">
+                    Highlight this product
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      featured: !prev.featured,
+                    }))
+                  }
+                  className={`relative h-6 w-11 rounded-full transition ${
+                    formData.featured ? "bg-black" : "bg-gray-300"
+                  }`}
+                  aria-label="Toggle featured product"
+                >
+                  <span
+                    className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${
+                      formData.featured ? "left-6" : "left-1"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {formData.featured && (
+                <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+                  This product is marked as featured and may appear in featured
+                  product sections.
+                </div>
+              )}
+            </section>
+
+            {/* Preview card */}
+            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+              <div className="border-b border-gray-100 p-5">
+                <div className="flex items-center gap-2">
+                  <Eye size={17} className="text-gray-500" />
+                  <h2 className="font-bold">Product Preview</h2>
+                </div>
+
+                <p className="mt-1 text-xs text-gray-500">
+                  Preview of your product information
+                </p>
+              </div>
+
+              <div className="p-5">
+                <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-gray-100">
+                  {selectedImages.length > 0 ? (
+                    <img
+                      src={selectedImages[0].preview}
+                      alt="Product preview"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full flex-col items-center justify-center text-gray-400">
+                      <ImagePlus size={34} />
+                      <p className="mt-3 text-sm">Product image preview</p>
+                    </div>
+                  )}
+
+                  {formData.featured && (
+                    <span className="absolute left-3 top-3 rounded-md bg-black px-2.5 py-1 text-[10px] font-bold tracking-wide text-white">
+                      FEATURED
+                    </span>
+                  )}
+
+                  {discountPercentage > 0 && (
+                    <span className="absolute right-3 top-3 rounded-md bg-red-500 px-2.5 py-1 text-[10px] font-bold text-white">
+                      -{discountPercentage}%
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4">
+                  <p className="text-xs font-medium uppercase tracking-wider text-gray-400">
+                    {formData.brand || "VELOR"}
+                  </p>
+
+                  <h3 className="mt-1 line-clamp-2 font-bold">
+                    {formData.name || "Your Product Name"}
+                  </h3>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {formData.salePrice !== "" &&
+                    discountPercentage > 0 ? (
+                      <>
+                        <span className="text-lg font-bold">
+                          {formatPrice(formData.salePrice)}
+                        </span>
+
+                        <span className="text-sm text-gray-400 line-through">
+                          {formatPrice(formData.regularPrice)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-lg font-bold">
+                        {formatPrice(formData.regularPrice)}
+                      </span>
+                    )}
+                  </div>
+
+                  {formData.category && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      {formData.category}
+                    </p>
+                  )}
+
+                  {selectedSizes.length > 0 && (
+                    <div className="mt-4">
+                      <p className="mb-2 text-xs font-semibold text-gray-500">
+                        Available Sizes
+                      </p>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedSizes.map((size) => (
+                          <span
+                            key={size}
+                            className="rounded-md border border-gray-200 px-2 py-1 text-[10px] font-medium"
+                          >
+                            {size}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedColors.length > 0 && (
+                    <div className="mt-4">
+                      <p className="mb-2 text-xs font-semibold text-gray-500">
+                        Available Colors
+                      </p>
+
+                      <div className="flex flex-wrap gap-2">
+                        {selectedColors.map((color) => (
+                          <span
+                            key={color.name}
+                            title={color.name}
+                            className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10"
+                            style={{
+                              backgroundColor: color.hex,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Tips */}
+            <section className="rounded-2xl border border-blue-100 bg-blue-50 p-5">
+              <div className="flex items-center gap-2 text-blue-800">
+                <Info size={17} />
+                <h3 className="text-sm font-bold">Product Tips</h3>
+              </div>
+
+              <ul className="mt-3 space-y-2 text-xs leading-5 text-blue-700">
+                <li>• Use clear, high-quality product images.</li>
+                <li>• Keep product names descriptive and simple.</li>
+                <li>• Use a unique SKU for every product.</li>
+                <li>• Check pricing before publishing.</li>
+                <li>• Make sure stock quantity is accurate.</li>
+              </ul>
+            </section>
+          </aside>
+        </div>
+
+        {/* Bottom actions */}
+        <div className="mt-8 flex flex-col-reverse justify-between gap-3 border-t border-gray-200 pt-6 sm:flex-row sm:items-center">
+          <Link
+            href="/admin/products"
+            className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-medium text-gray-600 transition hover:bg-gray-100"
+          >
+            <ArrowLeft size={16} />
+            Cancel
+          </Link>
+
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => handleSave("draft")}
+              disabled={isSubmitting}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-3 text-sm font-semibold transition hover:bg-gray-50 disabled:opacity-60"
+            >
+              {isSubmitting && submitType === "draft" ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Save size={16} />
+              )}
               Save as Draft
             </button>
 
             <button
               type="button"
               onClick={() => handleSave("publish")}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gray-900 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-gray-900/10 transition hover:bg-gray-700"
+              disabled={isSubmitting}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-black px-6 py-3 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:opacity-60"
             >
-              <Check size={16} />
+              {isSubmitting && submitType === "publish" ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Plus size={17} />
+              )}
               Publish Product
               <ArrowRight size={16} />
             </button>
           </div>
         </div>
 
+        {/* Footer */}
+        <div className="mt-8 flex flex-col items-center justify-between gap-2 border-t border-gray-100 pt-5 text-xs text-gray-400 sm:flex-row">
+          <p>© {new Date().getFullYear()} VELOR OUTFITS. All rights reserved.</p>
+          <p>Product Management System</p>
+        </div>
       </div>
     </div>
   );
