@@ -562,7 +562,7 @@ export default function Navbar() {
 
                         {user.role !== "admin" && (
                           <Link
-                            href="/my-orders"
+                            href="/dashboard/orders"
                             onClick={closeMenus}
                             className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition hover:bg-gray-50"
                           >
@@ -843,7 +843,7 @@ export default function Navbar() {
 
                     {user.role !== "admin" && (
                       <Link
-                        href="/my-orders"
+                        href="/dashboard/orders"
                         onClick={closeMenus}
                         className="flex items-center gap-2 py-2 text-xs transition hover:text-[#FFE500] sm:text-sm"
                       >

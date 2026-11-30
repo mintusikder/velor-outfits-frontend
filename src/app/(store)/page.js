@@ -4,6 +4,7 @@ import BestSellingProducts from "@/components/home/BestSellingProducts";
 import NewArrivals from "@/components/home/NewArrivals";
 import PromotionalBanner from "@/components/home/PromotionalBanner";
 import CustomerReviews from "@/components/home/CustomerReviews";
+import AboutSection from "@/components/home/AboutSection";
 
 export default function HomePage() {
   return (
@@ -14,6 +15,7 @@ export default function HomePage() {
       <NewArrivals />
       <PromotionalBanner />
       <CustomerReviews />
+      <AboutSection />
     </main>
   );
 }

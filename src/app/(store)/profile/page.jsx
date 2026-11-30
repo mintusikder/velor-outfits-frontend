@@ -619,7 +619,7 @@ function ProfileContent() {
 
               {/* MY ORDERS */}
               <Link
-                href="/orders"
+                href="/dashboard/orders"
                 className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
               >
                 <Package size={17} />

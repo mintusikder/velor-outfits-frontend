@@ -31,26 +31,26 @@ const NAV_ITEMS = [
     href: "/dashboard/orders",
     icon: ShoppingBag,
   },
-  {
-    label: "My Profile",
-    href: "/dashboard/profile",
-    icon: UserRound,
-  },
-  {
-    label: "Addresses",
-    href: "/dashboard/addresses",
-    icon: MapPin,
-  },
+  // {
+  //   label: "My Profile",
+  //   href: "/dashboard/profile",
+  //   icon: UserRound,
+  // },
+  // {
+  //   label: "Addresses",
+  //   href: "/dashboard/addresses",
+  //   icon: MapPin,
+  // },
   {
     label: "Wishlist",
     href: "/dashboard/wishlist",
     icon: Heart,
   },
-  {
-    label: "Settings",
-    href: "/dashboard/settings",
-    icon: Settings,
-  },
+  // {
+  //   label: "Settings",
+  //   href: "/dashboard/settings",
+  //   icon: Settings,
+  // },
 ];
 
 function getInitials(name = "") {
