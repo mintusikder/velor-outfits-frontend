@@ -23,7 +23,7 @@ export default function AuthGuard({
 
     if (role && session.user.role !== role) {
       if (session.user.role === "admin") {
-        router.replace("/admin/dashboard");
+        router.replace("/admin");
       } else {
         router.replace("/dashboard");
       }

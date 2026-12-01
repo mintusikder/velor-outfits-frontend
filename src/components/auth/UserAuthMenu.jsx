@@ -56,7 +56,7 @@ export default function UserAuthMenu() {
   return (
     <div className="flex items-center gap-3">
       <Link
-        href={isAdmin ? "/admin/dashboard" : "/dashboard"}
+        href={isAdmin ? "/admin" : "/dashboard"}
         className="flex items-center gap-2"
       >
         {user.image ? (

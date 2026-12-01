@@ -1,7 +1,14 @@
 
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -45,7 +52,7 @@ const categoryLinks = [
 
 const links = [
   { label: "New Arrivals", href: "/#new-arrivals" },
-  { label: "Collections", href: "/collections" },
+  { label: "Collections", href: "/products" },
   { label: "About", href: "/#about" },
 ];
 
@@ -80,14 +87,25 @@ const linkVariants = {
 // CART HELPERS
 // ========================================
 
-function getCartItems() {
-  if (typeof window === "undefined") return [];
+function getCartSnapshot() {
+  if (typeof window === "undefined") return null;
 
   try {
-    const saved = localStorage.getItem(CART_STORAGE_KEY);
+    return localStorage.getItem(CART_STORAGE_KEY);
+  } catch (error) {
+    console.error("Cart read error:", error);
+    return null;
+  }
+}
 
-    if (!saved) return [];
+function getServerCartSnapshot() {
+  return null;
+}
 
+function parseCartItems(saved) {
+  if (!saved) return [];
+
+  try {
     const parsed = JSON.parse(saved);
 
     if (Array.isArray(parsed)) return parsed;
@@ -101,6 +119,16 @@ function getCartItems() {
     console.error("Cart read error:", error);
     return [];
   }
+}
+
+function subscribeToCart(callback) {
+  window.addEventListener("velor-cart-updated", callback);
+  window.addEventListener("storage", callback);
+
+  return () => {
+    window.removeEventListener("velor-cart-updated", callback);
+    window.removeEventListener("storage", callback);
+  };
 }
 
 function saveCartItems(items) {
@@ -363,7 +391,15 @@ export default function Navbar() {
   const [shopOpen, setShopOpen] = useState(false);
 
   const [cartOpen, setCartOpen] = useState(false);
-  const [cartItems, setCartItems] = useState([]);
+  const cartSnapshot = useSyncExternalStore(
+    subscribeToCart,
+    getCartSnapshot,
+    getServerCartSnapshot
+  );
+  const cartItems = useMemo(
+    () => parseCartItems(cartSnapshot),
+    [cartSnapshot]
+  );
 
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -382,7 +418,7 @@ export default function Navbar() {
 
   const dashboardPath =
     user?.role === "admin"
-      ? "/admin/dashboard"
+      ? "/admin"
       : "/dashboard";
 
   const closeMenus = useCallback(() => {
@@ -407,37 +443,6 @@ export default function Navbar() {
   // ========================================
   // CART SYNC
   // ========================================
-
-  const syncCart = useCallback(() => {
-    setCartItems(getCartItems());
-  }, []);
-
-  useEffect(() => {
-    syncCart();
-
-    const handleCartUpdate = () => {
-      syncCart();
-    };
-
-    window.addEventListener(
-      "velor-cart-updated",
-      handleCartUpdate
-    );
-
-    window.addEventListener("storage", handleCartUpdate);
-
-    return () => {
-      window.removeEventListener(
-        "velor-cart-updated",
-        handleCartUpdate
-      );
-
-      window.removeEventListener(
-        "storage",
-        handleCartUpdate
-      );
-    };
-  }, [syncCart]);
 
   // ========================================
   // CART TOTALS
@@ -1403,7 +1408,7 @@ export default function Navbar() {
                   </h3>
 
                   <p className="mt-2 max-w-[240px] text-sm leading-6 text-gray-500">
-                    Looks like you haven't added anything to your cart yet.
+                    Looks like you haven&apos;t added anything to your cart yet.
                   </p>
 
                   <button
