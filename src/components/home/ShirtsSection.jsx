@@ -121,7 +121,7 @@ export default function ShirtsSection() {
   return (
     <section
       id="shirts"
-      className="bg-white px-5  sm:px-8 sm:py-20 lg:px-16 "
+      className="bg-white pt-10 pb-10 sm:pt-12 sm:pb-12 lg:pt-14 lg:pb-14 px-5 sm:px-8 lg:px-16"
     >
       <div className="mx-auto max-w-[1600px]">
 
