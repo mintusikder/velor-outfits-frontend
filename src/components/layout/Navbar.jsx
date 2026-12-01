@@ -37,9 +37,9 @@ const categoryLinks = [
 ];
 
 const links = [
-  { label: "New Arrivals", href: "/new-arrivals" },
+  { label: "New Arrivals", href: "/#new-arrivals" },
   { label: "Collections", href: "/collections" },
-  { label: "About", href: "/about" },
+  { label: "About", href: "/#about" },
 ];
 
 // ========================================

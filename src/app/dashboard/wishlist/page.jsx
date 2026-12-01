@@ -18,15 +18,34 @@ import {
   Sparkles,
 } from "lucide-react";
 
-const WISHLIST_KEY = "velor-wishlist";
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
 const CART_KEY = "velor-cart";
 
+// ========================================
+// PRODUCT HELPERS
+// ========================================
+
 function getProductId(product) {
-  return String(product?._id || product?.id || product?.productId || "");
+  return String(
+    product?._id ||
+      product?.id ||
+      product?.productId?._id ||
+      product?.productId ||
+      product?.product?._id ||
+      product?.product?.id ||
+      ""
+  );
+}
+
+function unwrapProduct(item) {
+  return item?.product || item?.productDetails || item;
 }
 
 function getProductImage(product) {
-  const image = product?.images?.[0];
+  const images = product?.images;
+  const image = Array.isArray(images) ? images[0] : images;
 
   if (typeof image === "string") return image;
 
@@ -36,12 +55,16 @@ function getProductImage(product) {
     image?.viewerUrl ||
     product?.image ||
     product?.thumbnail ||
+    product?.imageUrl ||
     ""
   );
 }
 
 function getProductPrice(product) {
-  return Number(product?.salePrice || product?.price || 0);
+  const salePrice = Number(product?.salePrice || 0);
+  const price = Number(product?.price || 0);
+
+  return salePrice > 0 && salePrice < price ? salePrice : price;
 }
 
 function getOriginalPrice(product) {
@@ -73,15 +96,61 @@ function formatPrice(value) {
 }
 
 function getProductLink(product) {
-  return `/products/${product?.slug || product?._id || product?.id}`;
+  return `/products/${product?.slug || getProductId(product)}`;
 }
 
-function normalizeWishlist(data) {
-  if (!Array.isArray(data)) return [];
+function getStock(product) {
+  if (product?.stock === undefined || product?.stock === null) {
+    return null;
+  }
+
+  return Number(product.stock);
+}
+
+// ========================================
+// FIXED WISHLIST RESPONSE NORMALIZER
+// ========================================
+
+function normalizeWishlistResponse(response) {
+  /*
+    Expected backend response:
+
+    {
+      success: true,
+      wishlist: {
+        productIds: ["productId1", "productId2"],
+        products: [
+          { ...product1 },
+          { ...product2 }
+        ],
+        totalItems: 2
+      }
+    }
+  */
+
+  const possibleLists = [
+    response?.wishlist?.products,
+    response?.data?.wishlist?.products,
+    response?.data?.products,
+    response?.products,
+
+    // Alternative response shapes
+    response?.wishlist,
+    response?.data?.wishlist,
+    response?.data,
+  ];
+
+  const list = possibleLists.find(Array.isArray);
+
+  if (!list) {
+    console.warn("Wishlist response format:", response);
+    return [];
+  }
 
   const uniqueProducts = new Map();
 
-  for (const product of data) {
+  for (const item of list) {
+    const product = unwrapProduct(item);
     const id = getProductId(product);
 
     if (!id) continue;
@@ -92,13 +161,9 @@ function normalizeWishlist(data) {
   return Array.from(uniqueProducts.values());
 }
 
-function getStock(product) {
-  if (product?.stock === undefined || product?.stock === null) {
-    return null;
-  }
-
-  return Number(product.stock);
-}
+// ========================================
+// TOAST
+// ========================================
 
 function Toast({ toast, onClose }) {
   if (!toast) return null;
@@ -134,10 +199,15 @@ function Toast({ toast, onClose }) {
   );
 }
 
+// ========================================
+// WISHLIST PRODUCT CARD
+// ========================================
+
 function WishlistProductCard({
   product,
   onRemove,
   onAddToCart,
+  removingId,
 }) {
   const productId = getProductId(product);
   const image = getProductImage(product);
@@ -146,10 +216,11 @@ function WishlistProductCard({
   const discount = getDiscountPercentage(product);
   const stock = getStock(product);
   const isOutOfStock = stock !== null && stock <= 0;
+  const isRemoving = removingId === productId;
 
   return (
     <article className="group overflow-hidden rounded-2xl border border-gray-200 bg-white transition duration-300 hover:border-gray-300 hover:shadow-lg">
-      {/* Image */}
+      {/* Product Image */}
       <div className="relative aspect-[4/5] overflow-hidden bg-gray-100">
         <Link
           href={getProductLink(product)}
@@ -175,26 +246,22 @@ function WishlistProductCard({
           </span>
         )}
 
-        {/* Remove button */}
+        {/* Remove */}
         <button
           onClick={() => onRemove(productId)}
-          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-gray-500 shadow-md transition hover:bg-red-50 hover:text-red-600"
+          disabled={isRemoving}
+          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-gray-500 shadow-md transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
           aria-label="Remove from wishlist"
           title="Remove from wishlist"
         >
-          <Heart size={16} className="fill-current" />
+          {isRemoving ? (
+            <RefreshCw size={15} className="animate-spin" />
+          ) : (
+            <Heart size={16} className="fill-current" />
+          )}
         </button>
 
-        {/* Out of stock */}
-        {isOutOfStock && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-            <span className="rounded-full bg-white px-4 py-2 text-xs font-bold text-gray-900">
-              Out of Stock
-            </span>
-          </div>
-        )}
-
-        {/* Quick action on image */}
+        {/* Desktop Quick Add */}
         {!isOutOfStock && (
           <button
             onClick={() => onAddToCart(product)}
@@ -204,13 +271,24 @@ function WishlistProductCard({
             Add to Cart
           </button>
         )}
+
+        {/* Out of Stock */}
+        {isOutOfStock && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+            <span className="rounded-full bg-white px-4 py-2 text-xs font-bold text-gray-900">
+              Out of Stock
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Product details */}
+      {/* Product Details */}
       <div className="p-4">
         <Link href={getProductLink(product)}>
           <p className="line-clamp-1 text-xs font-medium uppercase tracking-wider text-gray-400">
-            {product.category || product.brand || "VELOR"}
+            {typeof product.category === "string"
+              ? product.category
+              : product.category?.name || product.brand || "VELOR"}
           </p>
 
           <h3 className="mt-1.5 line-clamp-2 min-h-[40px] text-sm font-semibold leading-5 text-gray-900 transition hover:text-gray-500">
@@ -250,7 +328,7 @@ function WishlistProductCard({
           </p>
         )}
 
-        {/* Mobile visible cart button */}
+        {/* Mobile Add to Cart */}
         <button
           onClick={() => onAddToCart(product)}
           disabled={isOutOfStock}
@@ -263,6 +341,10 @@ function WishlistProductCard({
     </article>
   );
 }
+
+// ========================================
+// EMPTY WISHLIST
+// ========================================
 
 function EmptyWishlist() {
   return (
@@ -296,40 +378,82 @@ function EmptyWishlist() {
   );
 }
 
+// ========================================
+// ERROR STATE
+// ========================================
+
+function WishlistError({ message, onRetry }) {
+  return (
+    <div className="rounded-3xl border border-red-100 bg-white px-6 py-14 text-center">
+      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500">
+        <AlertCircle size={28} />
+      </div>
+
+      <h2 className="mt-5 text-lg font-bold text-gray-900">
+        Unable to load wishlist
+      </h2>
+
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
+        {message ||
+          "Something went wrong while loading your wishlist. Please try again."}
+      </p>
+
+      <button
+        onClick={onRetry}
+        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-black px-5 py-3 text-sm font-semibold text-white hover:bg-gray-800"
+      >
+        <RefreshCw size={15} />
+        Try Again
+      </button>
+    </div>
+  );
+}
+
+// ========================================
+// LOADING SKELETON
+// ========================================
+
+function WishlistSkeleton() {
+  return (
+    <div className="min-h-[60vh] bg-gray-50 p-4 sm:p-6">
+      <div className="mx-auto max-w-6xl animate-pulse">
+        <div className="h-8 w-48 rounded bg-gray-200" />
+        <div className="mt-4 h-4 w-72 rounded bg-gray-100" />
+
+        <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div
+              key={index}
+              className="overflow-hidden rounded-2xl bg-white"
+            >
+              <div className="aspect-[4/5] bg-gray-200" />
+
+              <div className="space-y-3 p-4">
+                <div className="h-4 rounded bg-gray-200" />
+                <div className="h-4 w-2/3 rounded bg-gray-100" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ========================================
+// WISHLIST PAGE
+// ========================================
+
 export default function WishlistPage() {
   const [wishlist, setWishlist] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
+  const [removingId, setRemovingId] = useState("");
 
-  // Load wishlist from localStorage
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(WISHLIST_KEY);
-
-      if (saved) {
-        setWishlist(normalizeWishlist(JSON.parse(saved)));
-      }
-    } catch (error) {
-      console.error("Wishlist load error:", error);
-      setWishlist([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Save wishlist to localStorage
-  useEffect(() => {
-    if (loading) return;
-
-    try {
-      localStorage.setItem(
-        WISHLIST_KEY,
-        JSON.stringify(wishlist)
-      );
-    } catch (error) {
-      console.error("Wishlist save error:", error);
-    }
-  }, [wishlist, loading]);
+  // ========================================
+  // TOAST
+  // ========================================
 
   const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
@@ -339,18 +463,100 @@ export default function WishlistPage() {
     }, 3000);
   }, []);
 
-  const removeFromWishlist = useCallback(
-    (productId) => {
-      setWishlist((current) =>
-        current.filter(
-          (product) => getProductId(product) !== String(productId)
-        )
-      );
+  // ========================================
+  // FETCH WISHLIST FROM BACKEND
+  // ========================================
 
-      showToast("Product removed from wishlist.");
+  const fetchWishlist = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch(`${API_URL}/api/v1/wishlist`, {
+        method: "GET",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+        },
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error("Please login to view your wishlist.");
+        }
+
+        throw new Error(
+          data.message || "Failed to load wishlist."
+        );
+      }
+
+      const products = normalizeWishlistResponse(data);
+
+      setWishlist(products);
+    } catch (err) {
+      console.error("Wishlist fetch error:", err);
+      setError(err.message || "Unable to connect to the server.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchWishlist();
+  }, [fetchWishlist]);
+
+  // ========================================
+  // REMOVE PRODUCT FROM WISHLIST
+  // ========================================
+
+  const removeFromWishlist = useCallback(
+    async (productId) => {
+      if (!productId || removingId) return;
+
+      setRemovingId(String(productId));
+
+      try {
+        const response = await fetch(
+          `${API_URL}/api/v1/wishlist/${encodeURIComponent(productId)}`,
+          {
+            method: "DELETE",
+            credentials: "include",
+            headers: {
+              Accept: "application/json",
+            },
+          }
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(
+            data.message || "Failed to remove product."
+          );
+        }
+
+        setWishlist((current) =>
+          current.filter(
+            (product) => getProductId(product) !== String(productId)
+          )
+        );
+
+        showToast("Product removed from wishlist.");
+      } catch (err) {
+        console.error("Wishlist remove error:", err);
+        showToast(err.message || "Unable to remove product.", "error");
+      } finally {
+        setRemovingId("");
+      }
     },
-    [showToast]
+    [removingId, showToast]
   );
+
+  // ========================================
+  // ADD PRODUCT TO CART
+  // ========================================
 
   const addToCart = useCallback(
     (product) => {
@@ -372,21 +578,32 @@ export default function WishlistPage() {
 
         const productId = getProductId(product);
 
+        if (!productId) {
+          showToast("Invalid product.", "error");
+          return;
+        }
+
         const existingIndex = cart.findIndex((item) => {
-          return (
-            getProductId(item) === productId &&
-            !item.size &&
-            !item.color
+          const itemId = String(
+            item?.productId || item?._id || item?.id || ""
           );
+
+          return itemId === productId && !item.size && !item.color;
         });
 
         if (existingIndex >= 0) {
           const updatedCart = [...cart];
 
+          const currentQuantity = Number(
+            updatedCart[existingIndex].quantity ||
+              updatedCart[existingIndex].qty ||
+              1
+          );
+
           updatedCart[existingIndex] = {
             ...updatedCart[existingIndex],
-            quantity:
-              Number(updatedCart[existingIndex].quantity || 1) + 1,
+            quantity: currentQuantity + 1,
+            qty: currentQuantity + 1,
           };
 
           localStorage.setItem(
@@ -398,6 +615,7 @@ export default function WishlistPage() {
             ...product,
             productId,
             quantity: 1,
+            qty: 1,
             size: "",
             color: "",
             unitPrice: getProductPrice(product),
@@ -409,19 +627,22 @@ export default function WishlistPage() {
           );
         }
 
-        // Notify any components listening for cart updates
         window.dispatchEvent(
           new CustomEvent("velor-cart-updated")
         );
 
         showToast("Product added to cart.");
-      } catch (error) {
-        console.error("Add to cart error:", error);
+      } catch (err) {
+        console.error("Add to cart error:", err);
         showToast("Unable to add product to cart.", "error");
       }
     },
     [showToast]
   );
+
+  // ========================================
+  // MOVE ALL WISHLIST PRODUCTS TO CART
+  // ========================================
 
   const moveAllToCart = useCallback(() => {
     if (!wishlist.length) return;
@@ -436,7 +657,6 @@ export default function WishlistPage() {
       }
 
       const updatedCart = [...cart];
-
       let addedCount = 0;
 
       wishlist.forEach((product) => {
@@ -446,25 +666,34 @@ export default function WishlistPage() {
 
         const productId = getProductId(product);
 
+        if (!productId) return;
+
         const existingIndex = updatedCart.findIndex((item) => {
-          return (
-            getProductId(item) === productId &&
-            !item.size &&
-            !item.color
+          const itemId = String(
+            item?.productId || item?._id || item?.id || ""
           );
+
+          return itemId === productId && !item.size && !item.color;
         });
 
         if (existingIndex >= 0) {
+          const currentQuantity = Number(
+            updatedCart[existingIndex].quantity ||
+              updatedCart[existingIndex].qty ||
+              1
+          );
+
           updatedCart[existingIndex] = {
             ...updatedCart[existingIndex],
-            quantity:
-              Number(updatedCart[existingIndex].quantity || 1) + 1,
+            quantity: currentQuantity + 1,
+            qty: currentQuantity + 1,
           };
         } else {
           updatedCart.push({
             ...product,
             productId,
             quantity: 1,
+            qty: 1,
             size: "",
             color: "",
             unitPrice: getProductPrice(product),
@@ -488,18 +717,53 @@ export default function WishlistPage() {
       } else {
         showToast("All wishlist products are out of stock.", "error");
       }
-    } catch (error) {
-      console.error("Move wishlist to cart error:", error);
+    } catch (err) {
+      console.error("Move wishlist to cart error:", err);
       showToast("Unable to move products to cart.", "error");
     }
   }, [wishlist, showToast]);
 
-  const clearWishlist = useCallback(() => {
+  // ========================================
+  // CLEAR WISHLIST
+  // ========================================
+
+  const clearWishlist = useCallback(async () => {
     if (!wishlist.length) return;
 
-    setWishlist([]);
-    showToast("Wishlist cleared.");
+    const confirmed = window.confirm(
+      "Are you sure you want to clear your entire wishlist?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const response = await fetch(`${API_URL}/api/v1/wishlist`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+        },
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Failed to clear wishlist."
+        );
+      }
+
+      setWishlist([]);
+      showToast("Wishlist cleared.");
+    } catch (err) {
+      console.error("Clear wishlist error:", err);
+      showToast(err.message || "Unable to clear wishlist.", "error");
+    }
   }, [wishlist.length, showToast]);
+
+  // ========================================
+  // CALCULATIONS
+  // ========================================
 
   const totalWishlistValue = useMemo(() => {
     return wishlist.reduce((total, product) => {
@@ -514,34 +778,57 @@ export default function WishlistPage() {
     });
   }, [wishlist]);
 
-  // Loading state
-  if (loading) {
-    return (
-      <div className="min-h-[60vh] bg-gray-50 p-4 sm:p-6">
-        <div className="mx-auto max-w-6xl animate-pulse">
-          <div className="h-8 w-48 rounded bg-gray-200" />
-          <div className="mt-4 h-4 w-72 rounded bg-gray-100" />
+  // ========================================
+  // LOADING
+  // ========================================
 
-          <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div key={index} className="overflow-hidden rounded-2xl bg-white">
-                <div className="aspect-[4/5] bg-gray-200" />
-                <div className="space-y-3 p-4">
-                  <div className="h-4 rounded bg-gray-200" />
-                  <div className="h-4 w-2/3 rounded bg-gray-100" />
-                </div>
-              </div>
-            ))}
-          </div>
+  if (loading) {
+    return <WishlistSkeleton />;
+  }
+
+  // ========================================
+  // ERROR
+  // ========================================
+
+  if (error) {
+    return (
+      <main className="min-h-screen bg-gray-50 px-4 py-8">
+        <div className="mx-auto max-w-6xl">
+          <Link
+            href="/dashboard"
+            className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-black"
+          >
+            <ArrowLeft size={16} />
+            Back to Dashboard
+          </Link>
+
+          <WishlistError
+            message={error}
+            onRetry={fetchWishlist}
+          />
+
+          {error.toLowerCase().includes("login") && (
+            <div className="mt-5 text-center">
+              <Link
+                href="/login"
+                className="inline-flex rounded-xl bg-black px-5 py-3 text-sm font-semibold text-white hover:bg-gray-800"
+              >
+                Login to Your Account
+              </Link>
+            </div>
+          )}
         </div>
-      </div>
+      </main>
     );
   }
+
+  // ========================================
+  // MAIN PAGE
+  // ========================================
 
   return (
     <main className="min-h-screen bg-gray-50 pb-12">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-
         {/* Breadcrumb */}
         <div className="mb-6">
           <Link
@@ -576,20 +863,14 @@ export default function WishlistPage() {
 
               <div className="flex gap-3">
                 <div className="rounded-2xl bg-gray-50 px-5 py-4">
-                  <p className="text-xs text-gray-500">
-                    Saved Items
-                  </p>
-
+                  <p className="text-xs text-gray-500">Saved Items</p>
                   <p className="mt-1 text-2xl font-bold text-gray-900">
                     {wishlist.length}
                   </p>
                 </div>
 
                 <div className="rounded-2xl bg-gray-50 px-5 py-4">
-                  <p className="text-xs text-gray-500">
-                    Wishlist Value
-                  </p>
-
+                  <p className="text-xs text-gray-500">Wishlist Value</p>
                   <p className="mt-1 text-lg font-bold text-gray-900">
                     {formatPrice(totalWishlistValue)}
                   </p>
@@ -599,7 +880,7 @@ export default function WishlistPage() {
           </div>
         </div>
 
-        {/* Wishlist toolbar */}
+        {/* Toolbar */}
         {wishlist.length > 0 && (
           <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
             <div>
@@ -609,7 +890,7 @@ export default function WishlistPage() {
               </p>
 
               <p className="mt-1 text-xs text-gray-500">
-                Your favorites are saved on this device.
+                Your favorites are saved to your account.
               </p>
             </div>
 
@@ -634,7 +915,7 @@ export default function WishlistPage() {
           </div>
         )}
 
-        {/* Product Grid */}
+        {/* Products */}
         <div className="mt-6">
           {wishlist.length === 0 ? (
             <EmptyWishlist />
@@ -661,6 +942,7 @@ export default function WishlistPage() {
                     product={product}
                     onRemove={removeFromWishlist}
                     onAddToCart={addToCart}
+                    removingId={removingId}
                   />
                 ))}
               </div>
@@ -668,7 +950,7 @@ export default function WishlistPage() {
           )}
         </div>
 
-        {/* Continue shopping */}
+        {/* Continue Shopping */}
         {wishlist.length > 0 && (
           <div className="mt-10 flex justify-center">
             <Link
@@ -683,10 +965,7 @@ export default function WishlistPage() {
       </div>
 
       {/* Toast */}
-      <Toast
-        toast={toast}
-        onClose={() => setToast(null)}
-      />
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </main>
   );
 }

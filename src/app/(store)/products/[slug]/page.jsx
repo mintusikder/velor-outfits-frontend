@@ -219,7 +219,7 @@ function getProductList(data) {
 }
 
 // ========================================
-// SIZE GUIDE MODAL - ADDED
+// SIZE GUIDE MODAL
 // ========================================
 
 function SizeGuideModal({ open, onClose }) {
@@ -244,7 +244,6 @@ function SizeGuideModal({ open, onClose }) {
         className="relative flex max-h-[100dvh] w-full max-w-2xl flex-col overflow-hidden bg-white shadow-2xl sm:max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* MODAL HEADER */}
         <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-5 py-4 sm:px-7">
           <div>
             <p className="text-[10px] font-semibold tracking-[0.25em] text-gray-400">
@@ -266,9 +265,7 @@ function SizeGuideModal({ open, onClose }) {
           </button>
         </div>
 
-        {/* MODAL CONTENT */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-7">
-          {/* INTRO */}
           <div className="mb-5 flex items-start gap-3 bg-gray-50 p-4">
             <div className="shrink-0 text-gray-600">
               <RulerIcon />
@@ -286,7 +283,6 @@ function SizeGuideModal({ open, onClose }) {
             </div>
           </div>
 
-          {/* SIZE TABLE */}
           <div className="overflow-x-auto border border-gray-200">
             <table className="w-full min-w-[540px] border-collapse text-center text-sm">
               <thead>
@@ -330,14 +326,12 @@ function SizeGuideModal({ open, onClose }) {
             </table>
           </div>
 
-          {/* HOW TO MEASURE */}
           <div className="mt-7">
             <h3 className="text-sm font-semibold text-gray-900">
               How to Measure
             </h3>
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {/* CHEST */}
               <div className="border border-gray-200 p-4">
                 <div className="flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center bg-gray-100 text-xs font-semibold">
@@ -354,7 +348,6 @@ function SizeGuideModal({ open, onClose }) {
                 </p>
               </div>
 
-              {/* WAIST */}
               <div className="border border-gray-200 p-4">
                 <div className="flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center bg-gray-100 text-xs font-semibold">
@@ -372,7 +365,6 @@ function SizeGuideModal({ open, onClose }) {
             </div>
           </div>
 
-          {/* SIZE TIP */}
           <div className="mt-5 border-l-2 border-black bg-gray-50 p-4">
             <h4 className="text-sm font-semibold text-gray-900">Size Tip</h4>
 
@@ -383,13 +375,11 @@ function SizeGuideModal({ open, onClose }) {
             </p>
           </div>
 
-          {/* DISCLAIMER */}
           <p className="mt-5 text-[11px] leading-5 text-gray-400">
             This is a general reference size chart. Actual measurements may vary
             depending on the product, fabric, design, and manufacturing.
           </p>
 
-          {/* GOT IT */}
           <button
             type="button"
             onClick={onClose}
@@ -403,7 +393,10 @@ function SizeGuideModal({ open, onClose }) {
   );
 }
 
+// ========================================
 // RULER ICON
+// ========================================
+
 function RulerIcon() {
   return (
     <svg
@@ -525,8 +518,6 @@ function ReviewsSection({ productId }) {
       className="scroll-mt-24 border-t border-gray-200 pt-8"
     >
       <div className="grid gap-6 md:grid-cols-[0.8fr_1.2fr]">
-        {/* REVIEW SUMMARY */}
-
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-gray-500">
             Customer Feedback
@@ -568,8 +559,6 @@ function ReviewsSection({ productId }) {
             comfort and delivery.
           </p>
         </div>
-
-        {/* REVIEW FORM */}
 
         <div className="border border-gray-200 p-5 sm:p-6">
           <h3 className="text-base font-semibold">
@@ -661,8 +650,6 @@ function ReviewsSection({ productId }) {
         </div>
       </div>
 
-      {/* REVIEW LIST */}
-
       <div className="mt-8">
         <h3 className="mb-5 text-lg font-semibold">
           Customer Reviews ({reviews.length})
@@ -745,11 +732,19 @@ export default function ProductDetailsPage() {
   const [selectedColor, setSelectedColor] = useState("");
   const [quantity, setQuantity] = useState(1);
 
+  // ========================================
+  // WISHLIST STATE
+  // ========================================
+
   const [favorite, setFavorite] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
+  const [wishlistFeedback, setWishlistFeedback] = useState("");
+
+  // CART STATE
   const [cartMessage, setCartMessage] = useState("");
   const [addingToCart, setAddingToCart] = useState(false);
 
-  // SIZE GUIDE MODAL STATE - ADDED
+  // SIZE GUIDE MODAL STATE
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
   // ========================================
@@ -857,6 +852,142 @@ export default function ProductDetailsPage() {
   }, [slug]);
 
   // ========================================
+  // LOAD WISHLIST STATUS FROM BACKEND
+  // ========================================
+
+  useEffect(() => {
+    if (!product) return;
+
+    const productId = getProductId(product);
+
+    if (!productId) return;
+
+    let cancelled = false;
+
+    async function loadWishlistStatus() {
+      try {
+        const response = await fetch(
+          `${API_URL}/api/v1/wishlist`,
+          {
+            method: "GET",
+            credentials: "include",
+          }
+        );
+
+        // Guest user - wishlist requires login
+        if (response.status === 401) {
+          if (!cancelled) {
+            setFavorite(false);
+          }
+          return;
+        }
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.message || "Failed to load wishlist."
+          );
+        }
+
+        const productIds =
+          data?.wishlist?.productIds ||
+          data?.data?.wishlist?.productIds ||
+          [];
+
+        const isFavorite = productIds.some(
+          (id) => String(id) === String(productId)
+        );
+
+        if (!cancelled) {
+          setFavorite(isFavorite);
+        }
+      } catch (error) {
+        console.error("Wishlist status error:", error);
+
+        if (!cancelled) {
+          setFavorite(false);
+        }
+      }
+    }
+
+    loadWishlistStatus();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [product]);
+
+  // ========================================
+  // TOGGLE WISHLIST
+  // ========================================
+
+  const handleWishlistToggle = useCallback(async () => {
+    if (!product || wishlistLoading) return;
+
+    const productId = getProductId(product);
+
+    if (!productId) {
+      setWishlistFeedback("Product ID not found.");
+      return;
+    }
+
+    setWishlistLoading(true);
+    setWishlistFeedback("");
+
+    try {
+      const method = favorite ? "DELETE" : "POST";
+
+      const response = await fetch(
+        `${API_URL}/api/v1/wishlist/${productId}`,
+        {
+          method,
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      // Login required
+      if (response.status === 401) {
+        const callbackURL =
+          window.location.pathname + window.location.search;
+
+        router.push(
+          `/login?callbackURL=${encodeURIComponent(callbackURL)}`
+        );
+
+        return;
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Wishlist request failed."
+        );
+      }
+
+      if (method === "POST") {
+        setFavorite(true);
+        setWishlistFeedback("Added to your wishlist.");
+      } else {
+        setFavorite(false);
+        setWishlistFeedback("Removed from your wishlist.");
+      }
+    } catch (error) {
+      console.error("Wishlist toggle error:", error);
+
+      setWishlistFeedback(
+        error.message || "Unable to update wishlist."
+      );
+    } finally {
+      setWishlistLoading(false);
+    }
+  }, [product, favorite, wishlistLoading, router]);
+
+  // ========================================
   // PRODUCT DATA
   // ========================================
 
@@ -896,6 +1027,7 @@ export default function ProductDetailsPage() {
     setSelectedColor("");
     setQuantity(1);
     setCartMessage("");
+    setWishlistFeedback("");
   }, [product]);
 
   // ========================================
@@ -938,84 +1070,132 @@ export default function ProductDetailsPage() {
   // ADD TO CART
   // ========================================
 
-  const handleAddToCart = useCallback(() => {
-    if (!product || !validate()) return false;
+// ========================================
+// ADD TO CART - UPDATED
+// Same product + size + color = quantity increase
+// ========================================
 
-    setAddingToCart(true);
+const handleAddToCart = useCallback(() => {
+  if (!product || !validate()) return false;
 
-    try {
-      const cart = JSON.parse(
-        localStorage.getItem(CART_STORAGE_KEY) || "[]"
+  setAddingToCart(true);
+  setCartMessage("");
+
+  try {
+    const savedCart = localStorage.getItem(CART_STORAGE_KEY);
+    const parsedCart = savedCart ? JSON.parse(savedCart) : [];
+
+    // Support both array and { items: [] } cart formats
+    const safeCart = Array.isArray(parsedCart)
+      ? parsedCart
+      : Array.isArray(parsedCart?.items)
+        ? parsedCart.items
+        : [];
+
+    const productId = String(getProductId(product));
+
+    // Unique key for product + size + color
+    const cartItemKey = [
+      productId,
+      normalizeText(selectedSize),
+      normalizeText(selectedColor),
+    ].join("-");
+
+    // Find same product with same selected size and color
+const existingIndex = safeCart.findIndex((item) => {
+  const existingProductId = String(
+    item.productId || item._id || item.id || ""
+  );
+
+  return (
+    existingProductId === productId &&
+    normalizeText(item.size) === normalizeText(selectedSize) &&
+    normalizeText(item.color) === normalizeText(selectedColor)
+  );
+});
+
+    // Existing item: increase quantity
+    if (existingIndex !== -1) {
+      const existingItem = safeCart[existingIndex];
+
+      const currentQuantity = Number(
+        existingItem.quantity ?? existingItem.qty ?? 0
       );
 
-      const safeCart = Array.isArray(cart) ? cart : [];
+      const newQuantity = currentQuantity + quantity;
 
-      const productId = getProductId(product);
-
-      const cartItemKey = [
-        productId,
-        selectedSize,
-        selectedColor,
-      ].join("-");
-
-      const existingIndex = safeCart.findIndex(
-        (item) => item.cartItemKey === cartItemKey
-      );
-
-      if (existingIndex >= 0) {
-        const newQuantity =
-          Number(safeCart[existingIndex].quantity || 0) + quantity;
-
-        if (newQuantity > stock) {
-          setCartMessage(`Maximum stock is ${stock}.`);
-          setAddingToCart(false);
-          return false;
-        }
-
-        safeCart[existingIndex].quantity = newQuantity;
-      } else {
-        safeCart.push({
-          cartItemKey,
-          productId,
-          name: product.name,
-          slug: product.slug,
-          image: images[0],
-          price,
-          salePrice,
-          quantity,
-          size: selectedSize,
-          color: selectedColor,
-          stock,
-        });
+      if (newQuantity > stock) {
+        setCartMessage(
+          `Maximum available stock for this variant is ${stock}.`
+        );
+        return false;
       }
 
-      localStorage.setItem(
-        CART_STORAGE_KEY,
-        JSON.stringify(safeCart)
-      );
+      safeCart[existingIndex] = {
+        ...existingItem,
+        cartItemKey,
+        quantity: newQuantity,
+        qty: newQuantity,
+        stock,
+      };
+    } else {
+      // New cart item
+      if (quantity > stock) {
+        setCartMessage(`Only ${stock} items available.`);
+        return false;
+      }
 
-      window.dispatchEvent(new Event("velor-cart-updated"));
-
-      setCartMessage("Product added to cart!");
-
-      return true;
-    } catch {
-      setCartMessage("Unable to add product to cart.");
-      return false;
-    } finally {
-      setAddingToCart(false);
+      safeCart.push({
+        cartItemKey,
+        productId,
+        name: product.name,
+        slug: product.slug,
+        image: images[0],
+        price,
+        salePrice,
+        quantity,
+        qty: quantity,
+        size: selectedSize,
+        color: selectedColor,
+        stock,
+      });
     }
-  }, [
-    product,
-    validate,
-    selectedSize,
-    selectedColor,
-    quantity,
-    stock,
-    images,
-    price,
-    salePrice,
-  ]);
+
+    // Save updated cart
+    localStorage.setItem(
+      CART_STORAGE_KEY,
+      JSON.stringify(safeCart)
+    );
+
+    // Update Navbar and other cart listeners
+    window.dispatchEvent(
+      new Event("velor-cart-updated")
+    );
+
+    setCartMessage(
+      `${quantity} item${quantity > 1 ? "s" : ""} added to cart successfully!`
+    );
+
+    return true;
+  } catch (error) {
+    console.error("Add to cart error:", error);
+
+    setCartMessage("Unable to add product to cart.");
+    return false;
+  } finally {
+    setAddingToCart(false);
+  }
+}, [
+  product,
+  validate,
+  selectedSize,
+  selectedColor,
+  quantity,
+  stock,
+  images,
+  price,
+  salePrice,
+]);
 
   // ========================================
   // BUY NOW
@@ -1272,21 +1452,59 @@ export default function ProductDetailsPage() {
                 {category}
               </p>
 
+              {/* BACKEND WISHLIST HEART */}
+
               <button
-                onClick={() => setFavorite(!favorite)}
-                className="flex h-9 w-9 items-center justify-center border border-gray-200 hover:border-black"
-                aria-label="Wishlist"
+                type="button"
+                onClick={handleWishlistToggle}
+                disabled={wishlistLoading}
+                className={`flex h-9 w-9 items-center justify-center border transition-all duration-200 ${
+                  favorite
+                    ? "border-red-200 bg-red-50"
+                    : "border-gray-200 hover:border-black"
+                } ${
+                  wishlistLoading
+                    ? "cursor-wait opacity-60"
+                    : "cursor-pointer"
+                }`}
+                aria-label={
+                  favorite
+                    ? "Remove from wishlist"
+                    : "Add to wishlist"
+                }
+                aria-pressed={favorite}
+                title={
+                  favorite
+                    ? "Remove from wishlist"
+                    : "Add to wishlist"
+                }
               >
                 <Heart
                   size={17}
-                  className={
+                  className={`transition-colors duration-200 ${
                     favorite
                       ? "fill-red-500 text-red-500"
                       : "text-gray-700"
-                  }
+                  }`}
                 />
               </button>
             </div>
+
+            {/* WISHLIST FEEDBACK */}
+
+            {wishlistFeedback && (
+              <p
+                className={`mt-2 text-xs ${
+                  wishlistFeedback.includes("Added") ||
+                  wishlistFeedback.includes("Removed")
+                    ? "text-green-600"
+                    : "text-red-600"
+                }`}
+                role="status"
+              >
+                {wishlistFeedback}
+              </p>
+            )}
 
             {/* TITLE */}
 
@@ -1424,8 +1642,6 @@ export default function ProductDetailsPage() {
                     Select Size
                   </span>
 
-                  {/* SIZE GUIDE BUTTON - UPDATED */}
-
                   <button
                     type="button"
                     onClick={() => setSizeGuideOpen(true)}
@@ -1501,13 +1717,20 @@ export default function ProductDetailsPage() {
               </span>
             </div>
 
-            {/* FEEDBACK */}
+            {/* CART FEEDBACK */}
 
-            {cartMessage && (
-              <p className="mt-3 text-xs text-red-600">
-                {cartMessage}
-              </p>
-            )}
+        {cartMessage && (
+  <p
+    role="status"
+    className={`mt-3 text-xs ${
+      cartMessage.includes("successfully")
+        ? "text-green-600"
+        : "text-red-600"
+    }`}
+  >
+    {cartMessage}
+  </p>
+)}
 
             {/* ACTION BUTTONS */}
 
@@ -1634,7 +1857,7 @@ export default function ProductDetailsPage() {
         </div>
       </div>
 
-      {/* SIZE GUIDE MODAL - ADDED */}
+      {/* SIZE GUIDE MODAL */}
 
       <SizeGuideModal
         open={sizeGuideOpen}
