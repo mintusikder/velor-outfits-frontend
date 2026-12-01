@@ -1,43 +1,55 @@
+
 "use client";
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useSession, authClient } from "@/lib/auth-client";
 import AdminRoute from "@/components/auth/AdminRoute";
-import { useSession } from "@/lib/auth-client";
 
 import {
   LayoutDashboard,
+  ChartNoAxesCombined,
   Package,
-  ShoppingBag,
+  ShoppingCart,
   Users,
   Layers,
   Settings,
+  Tag,
+  Megaphone,
+  Plus,
   Menu,
   X,
   Search,
   Bell,
-  Plus,
-  Ticket,
-  Megaphone,
+  ChevronDown,
+  Store,
+  ShieldCheck,
+  LogOut,
+  ArrowUpRight,
+  CircleHelp,
 } from "lucide-react";
 
-/* =========================================================
-   ADMIN NAVIGATION
-========================================================= */
+// ========================================
+// ADMIN NAVIGATION
+// ========================================
 
 const navigationGroups = [
   {
     title: "OVERVIEW",
     items: [
       {
-        name: "Overview",
+        name: "Dashboard",
         href: "/admin",
         icon: LayoutDashboard,
       },
+      {
+        name: "Analytics",
+        href: "/admin/analytics",
+        icon: ChartNoAxesCombined,
+      },
     ],
   },
-
   {
     title: "STORE MANAGEMENT",
     items: [
@@ -47,14 +59,9 @@ const navigationGroups = [
         icon: Package,
       },
       {
-        name: "Add New Product",
-        href: "/admin/products/new",
-        icon: Plus,
-      },
-      {
         name: "Orders",
         href: "/admin/orders",
-        icon: ShoppingBag,
+        icon: ShoppingCart,
       },
       {
         name: "Customers",
@@ -68,14 +75,13 @@ const navigationGroups = [
       },
     ],
   },
-
   {
     title: "MARKETING",
     items: [
       {
         name: "Discounts & Coupons",
         href: "/admin/discounts",
-        icon: Ticket,
+        icon: Tag,
       },
       {
         name: "Campaigns",
@@ -84,367 +90,486 @@ const navigationGroups = [
       },
     ],
   },
-];
-
-const secondaryNavigation = [
   {
-    name: "Settings",
-    href: "/admin/settings",
-    icon: Settings,
+    title: "GENERAL",
+    items: [
+      {
+        name: "Settings",
+        href: "/admin/settings",
+        icon: Settings,
+      },
+    ],
   },
 ];
 
-/* =========================================================
-   ADMIN LAYOUT
-========================================================= */
+// ========================================
+// PAGE TITLE
+// ========================================
 
-export default function AdminLayout({ children }) {
-  const pathname = usePathname();
-  const { data: session } = useSession();
+function getPageTitle(pathname) {
+  if (pathname === "/admin") return "Dashboard";
 
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  if (pathname === "/admin/analytics") return "Analytics";
 
-  const adminName = session?.user?.name || "Admin";
-
-  /* =========================================================
-     PAGE TITLE
-  ========================================================= */
-
-  const pageTitle =
-    pathname === "/admin"
-      ? "Overview"
-      : pathname === "/admin/products/new"
-      ? "Add New Product"
-      : pathname.startsWith("/admin/products")
-      ? "Products"
-      : pathname.startsWith("/admin/orders")
-      ? "Orders"
-      : pathname.startsWith("/admin/customers")
-      ? "Customers"
-      : pathname.startsWith("/admin/categories")
-      ? "Categories"
-      : pathname.startsWith("/admin/discounts")
-      ? "Discounts & Coupons"
-      : pathname.startsWith("/admin/campaigns")
-      ? "Campaigns"
-      : pathname.startsWith("/admin/settings")
-      ? "Settings"
-      : "Admin";
-
-  /* =========================================================
-     ACTIVE ROUTE
-  ========================================================= */
-
-  function isActive(href) {
-    if (href === "/admin") {
-      return pathname === "/admin";
-    }
-
-    // Add New Product route should not activate Products menu
-    if (href === "/admin/products") {
-      return (
-        pathname === "/admin/products" ||
-        (pathname.startsWith("/admin/products/") &&
-          pathname !== "/admin/products/new")
-      );
-    }
-
-    return pathname === href || pathname.startsWith(`${href}/`);
+  if (pathname === "/admin/products/new") {
+    return "Add New Product";
   }
 
-  /* =========================================================
-     NAVIGATION ITEM
-  ========================================================= */
-
-  function NavigationItem({ item }) {
-    const active = isActive(item.href);
-    const Icon = item.icon;
-
-    return (
-      <Link
-        href={item.href}
-        onClick={() => setMobileOpen(false)}
-        className={`group flex items-center gap-3 rounded-lg px-3 py-3 text-[13px] font-medium transition-all duration-200 ${
-          active
-            ? "bg-[#171717] text-white shadow-sm"
-            : "text-[#77736C] hover:bg-[#EEECE7] hover:text-[#171717]"
-        }`}
-      >
-        <Icon
-          size={17}
-          strokeWidth={1.8}
-          className="shrink-0"
-        />
-
-        <span>{item.name}</span>
-
-        {active && (
-          <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#D8B77A]" />
-        )}
-      </Link>
-    );
+  if (pathname.startsWith("/admin/products")) {
+    return "Products";
   }
 
-  /* =========================================================
-     LAYOUT
-  ========================================================= */
+  if (pathname.startsWith("/admin/orders")) {
+    return "Orders";
+  }
+
+  if (pathname.startsWith("/admin/customers")) {
+    return "Customers";
+  }
+
+  if (pathname.startsWith("/admin/categories")) {
+    return "Categories";
+  }
+
+  if (pathname.startsWith("/admin/discounts")) {
+    return "Discounts & Coupons";
+  }
+
+  if (pathname.startsWith("/admin/campaigns")) {
+    return "Campaigns";
+  }
+
+  if (pathname.startsWith("/admin/settings")) {
+    return "Settings";
+  }
+
+  return "Admin Panel";
+}
+
+// ========================================
+// ACTIVE NAVIGATION
+// ========================================
+
+function isNavigationActive(pathname, href) {
+  if (href === "/admin") {
+    return pathname === "/admin";
+  }
+
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+// ========================================
+// SIDEBAR NAVIGATION ITEM
+// ========================================
+
+function NavigationItem({
+  item,
+  pathname,
+  onClick,
+}) {
+  const Icon = item.icon;
+
+  const active = isNavigationActive(
+    pathname,
+    item.href
+  );
 
   return (
-    <AdminRoute>
-      <div className="min-h-screen bg-[#F6F5F2] text-[#202020]">
+    <Link
+      href={item.href}
+      onClick={onClick}
+      className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
+        active
+          ? "bg-[#123B59] text-white shadow-sm"
+          : "text-gray-600 hover:bg-gray-100 hover:text-[#123B59]"
+      }`}
+    >
+      <Icon
+        size={18}
+        className={`shrink-0 ${
+          active
+            ? "text-white"
+            : "text-gray-500 group-hover:text-[#123B59]"
+        }`}
+      />
 
-        {/* =================================================
-            MOBILE OVERLAY
-        ================================================= */}
+      <span className="flex-1">{item.name}</span>
 
-        {mobileOpen && (
+      {active && (
+        <span className="h-1.5 w-1.5 rounded-full bg-[#FFE500]" />
+      )}
+    </Link>
+  );
+}
+
+// ========================================
+// SIDEBAR
+// ========================================
+
+function AdminSidebar({
+  pathname,
+  mobileOpen,
+  setMobileOpen,
+  adminName,
+  adminEmail,
+  adminImage,
+}) {
+  const router = useRouter();
+
+  const closeMobile = () => {
+    setMobileOpen(false);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await authClient.signOut();
+
+      setMobileOpen(false);
+
+      router.push("/login");
+      router.refresh();
+    } catch (error) {
+      console.error("Logout failed:", error);
+    }
+  };
+
+  return (
+    <>
+      {/* MOBILE OVERLAY */}
+      {mobileOpen && (
+        <button
+          type="button"
+          aria-label="Close sidebar overlay"
+          onClick={closeMobile}
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] lg:hidden"
+        />
+      )}
+
+      {/* SIDEBAR */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-gray-200 bg-white transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+          mobileOpen
+            ? "translate-x-0"
+            : "-translate-x-full"
+        }`}
+      >
+        {/* LOGO AREA */}
+        <div className="flex h-[76px] items-center justify-between border-b border-gray-100 px-5">
+          <Link
+            href="/admin"
+            onClick={closeMobile}
+            className="flex items-center gap-3"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#123B59] text-white">
+              <Store size={20} />
+            </div>
+
+            <div>
+              <h1 className="text-lg font-bold tracking-[0.12em] text-[#123B59]">
+                VELOR
+              </h1>
+
+              <p className="text-[10px] font-medium tracking-[0.18em] text-gray-400">
+                ADMIN PANEL
+              </p>
+            </div>
+          </Link>
+
+          {/* MOBILE CLOSE */}
           <button
             type="button"
+            onClick={closeMobile}
+            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 lg:hidden"
             aria-label="Close sidebar"
-            onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          />
-        )}
+          >
+            <X size={20} />
+          </button>
+        </div>
 
-        {/* =================================================
-            SIDEBAR
-        ================================================= */}
+        {/* SIDEBAR CONTENT */}
+        <div className="flex-1 overflow-y-auto px-4 py-5">
+          {/* ADD PRODUCT */}
+          <Link
+            href="/admin/products/new"
+            onClick={closeMobile}
+            className="mb-6 flex items-center justify-center gap-2 rounded-xl bg-[#123B59] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#0b2c44]"
+          >
+            <Plus size={18} />
+            Add New Product
+          </Link>
 
-        <aside
-          className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-[#EAE7E1] bg-[#FAF9F6] transition-transform duration-300 lg:translate-x-0 ${
-            mobileOpen
-              ? "translate-x-0"
-              : "-translate-x-full"
-          }`}
-        >
-          {/* Brand */}
-
-          <div className="flex h-[82px] items-center justify-between border-b border-[#EAE7E1] px-6">
-            <Link
-              href="/admin"
-              onClick={() => setMobileOpen(false)}
-              className="flex items-center gap-3"
-            >
-              <div className="flex h-10 w-10 items-center justify-center bg-black text-sm font-bold tracking-wider text-white">
-                V
-              </div>
-
-              <div>
-                <h2 className="text-[15px] font-bold tracking-[0.18em] text-[#171717]">
-                  VELOR
-                </h2>
-
-                <p className="mt-0.5 text-[9px] tracking-[0.25em] text-[#99948B]">
-                  ADMINISTRATION
+          {/* NAVIGATION GROUPS */}
+          <nav className="space-y-6">
+            {navigationGroups.map((group) => (
+              <div key={group.title}>
+                <p className="mb-2 px-3 text-[10px] font-bold tracking-[0.16em] text-gray-400">
+                  {group.title}
                 </p>
-              </div>
-            </Link>
 
-            {/* Mobile close button */}
+                <div className="space-y-1">
+                  {group.items.map((item) => (
+                    <NavigationItem
+                      key={item.href}
+                      item={item}
+                      pathname={pathname}
+                      onClick={closeMobile}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </nav>
+        </div>
+
+        {/* STORE STATUS */}
+        <div className="border-t border-gray-100 p-4">
+          <div className="mb-4 rounded-xl border border-green-100 bg-green-50 p-3">
+            <div className="flex items-center gap-2">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-50" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
+              </span>
+
+              <span className="text-xs font-semibold text-green-700">
+                Store is Active
+              </span>
+            </div>
+
+            <p className="mt-1.5 text-[11px] text-green-600">
+              Your storefront is available online.
+            </p>
+
+            <Link
+              href="/"
+              target="_blank"
+              className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#123B59] hover:underline"
+            >
+              Visit Store
+              <ArrowUpRight size={13} />
+            </Link>
+          </div>
+
+          {/* ADMIN PROFILE */}
+          <div className="flex items-center gap-3 rounded-xl bg-gray-50 p-3">
+            {adminImage ? (
+              <img
+                src={adminImage}
+                alt={adminName}
+                className="h-9 w-9 rounded-full object-cover"
+              />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#123B59] text-xs font-bold text-white">
+                {(adminName || "A")
+                  .slice(0, 2)
+                  .toUpperCase()}
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-gray-800">
+                {adminName || "Administrator"}
+              </p>
+
+              <p className="truncate text-[10px] text-gray-500">
+                {adminEmail || "Admin Account"}
+              </p>
+            </div>
 
             <button
               type="button"
-              onClick={() => setMobileOpen(false)}
-              className="rounded-lg p-2 text-[#777] hover:bg-[#EEECE7] lg:hidden"
-              aria-label="Close menu"
+              onClick={handleLogout}
+              title="Logout"
+              className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
             >
-              <X size={19} />
+              <LogOut size={16} />
             </button>
           </div>
+        </div>
+      </aside>
+    </>
+  );
+}
 
-          {/* =================================================
-              MAIN NAVIGATION
-          ================================================= */}
+// ========================================
+// ADMIN LAYOUT
+// ========================================
 
-          <div className="flex-1 overflow-y-auto px-4 py-7">
+export default function AdminLayout({ children }) {
+  const pathname = usePathname();
 
-            <p className="mb-5 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A09B92]">
-              Main Menu
-            </p>
+  const { data: session } = useSession();
 
-            <nav className="space-y-7">
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
-              {navigationGroups.map((group) => (
-                <div key={group.title}>
+  const user = session?.user;
 
-                  {/* Group Heading */}
+  const adminName =
+    user?.name ||
+    user?.username ||
+    "Administrator";
 
-                  <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A09B92]">
-                    {group.title}
-                  </p>
+  const adminEmail =
+    user?.email ||
+    "";
 
-                  {/* Group Items */}
+  const adminImage =
+    user?.image ||
+    user?.avatar ||
+    "";
 
-                  <div className="space-y-1">
-                    {group.items.map((item) => (
-                      <NavigationItem
-                        key={item.href}
-                        item={item}
-                      />
-                    ))}
-                  </div>
+  const pageTitle = getPageTitle(pathname);
 
-                </div>
-              ))}
+  return (
+    <AdminRoute>
+      <div className="min-h-screen bg-[#F6F5F2]">
+        {/* SIDEBAR */}
+        <AdminSidebar
+          pathname={pathname}
+          mobileOpen={mobileOpen}
+          setMobileOpen={setMobileOpen}
+          adminName={adminName}
+          adminEmail={adminEmail}
+          adminImage={adminImage}
+        />
 
-            </nav>
-
-            {/* =================================================
-                PREFERENCES
-            ================================================= */}
-
-            <div className="mt-10">
-
-              <p className="mb-4 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A09B92]">
-                Preferences
-              </p>
-
-              <nav className="space-y-1">
-                {secondaryNavigation.map((item) => (
-                  <NavigationItem
-                    key={item.href}
-                    item={item}
-                  />
-                ))}
-              </nav>
-
-            </div>
-          </div>
-
-          {/* =================================================
-              STORE STATUS
-          ================================================= */}
-
-          <div className="border-t border-[#EAE7E1] p-5">
-
-            <div className="flex items-center gap-3 rounded-lg border border-[#EAE7E1] bg-white p-3">
-
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
-                <span className="relative h-2 w-2 rounded-full bg-green-500" />
-              </span>
-
-              <div>
-                <p className="text-[11px] font-semibold text-[#333]">
-                  Store is online
-                </p>
-
-                <p className="mt-0.5 text-[10px] text-[#999]">
-                  All systems operational
-                </p>
-              </div>
-
-            </div>
-          </div>
-        </aside>
-
-        {/* =================================================
-            MAIN CONTENT AREA
-        ================================================= */}
-
+        {/* MAIN AREA */}
         <div className="min-h-screen lg:pl-[270px]">
-
-          {/* =================================================
-              HEADER
-          ================================================= */}
-
-          <header className="sticky top-0 z-30 flex h-[78px] items-center justify-between border-b border-[#EAE8E3] bg-white/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
-
-            {/* Header Left */}
-
-            <div className="flex items-center gap-3">
-
-              {/* Mobile Menu Button */}
-
+          {/* TOP HEADER */}
+          <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-gray-200 bg-white/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+            {/* LEFT HEADER */}
+            <div className="flex min-w-0 items-center gap-3">
+              {/* MOBILE MENU BUTTON */}
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="rounded-xl border border-[#EAE8E3] p-2 text-gray-700 lg:hidden"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 text-gray-600 transition hover:bg-gray-50 lg:hidden"
                 aria-label="Open sidebar"
               >
                 <Menu size={20} />
               </button>
 
-              {/* Page Title */}
-
-              <div>
-                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#A18B69]">
-                  VELOR ADMIN
-                </p>
-
-                <h1 className="mt-0.5 text-base font-semibold text-gray-900 sm:text-lg">
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-semibold text-gray-900 sm:text-xl">
                   {pageTitle}
-                </h1>
-              </div>
+                </h2>
 
+                <p className="hidden text-xs text-gray-500 sm:block">
+                  Welcome back to VELOR Admin
+                </p>
+              </div>
             </div>
 
-            {/* Header Right */}
+            {/* RIGHT HEADER */}
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* SEARCH */}
+              <div className="hidden md:flex">
+                <div className="flex h-10 w-[220px] items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 transition focus-within:border-[#123B59] focus-within:bg-white lg:w-[260px]">
+                  <Search
+                    size={16}
+                    className="shrink-0 text-gray-400"
+                  />
 
-            <div className="flex items-center gap-2 sm:gap-4">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) =>
+                      setSearchQuery(e.target.value)
+                    }
+                    placeholder="Search anything..."
+                    className="w-full bg-transparent text-sm outline-none placeholder:text-gray-400"
+                  />
 
-              {/* Search */}
-
-              <div className="hidden h-10 w-[220px] items-center gap-2 rounded-xl border border-[#EAE8E3] bg-[#FAFAF9] px-3 md:flex lg:w-[280px]">
-
-                <Search size={16} className="text-gray-400" />
-
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search..."
-                  className="w-full bg-transparent text-xs outline-none placeholder:text-gray-400"
-                />
-
-                <span className="rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[9px] text-gray-400">
-                  /
-                </span>
-
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="text-xs text-gray-400 hover:text-gray-700"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {/* Notifications */}
+              {/* STORE LINK */}
+              <Link
+                href="/"
+                target="_blank"
+                title="View Store"
+                className="hidden h-10 items-center gap-2 rounded-xl border border-gray-200 px-3 text-sm font-medium text-gray-600 transition hover:bg-gray-50 sm:flex"
+              >
+                <Store size={16} />
+                <span className="hidden lg:inline">
+                  View Store
+                </span>
+              </Link>
 
+              {/* HELP */}
               <button
                 type="button"
-                className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAE8E3] bg-white text-gray-600 hover:bg-gray-50"
-                aria-label="Notifications"
+                title="Help"
+                className="hidden h-10 w-10 items-center justify-center rounded-xl border border-gray-200 text-gray-500 transition hover:bg-gray-50 sm:flex"
+              >
+                <CircleHelp size={18} />
+              </button>
+
+              {/* NOTIFICATIONS */}
+              <button
+                type="button"
+                title="Notifications"
+                className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 text-gray-600 transition hover:bg-gray-50"
               >
                 <Bell size={18} />
 
-                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#B69A70]" />
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-red-500" />
               </button>
 
-              {/* Admin Profile */}
+              {/* ADMIN PROFILE */}
+              <div className="hidden items-center gap-2 border-l border-gray-200 pl-3 sm:flex">
+                {adminImage ? (
+                  <img
+                    src={adminImage}
+                    alt={adminName}
+                    className="h-9 w-9 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#123B59] text-xs font-bold text-white">
+                    {(adminName || "A")
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  </div>
+                )}
 
-              <div className="hidden items-center gap-2.5 sm:flex">
-
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E9E2D7] text-sm font-semibold text-[#806A4B]">
-                  {adminName.charAt(0).toUpperCase()}
-                </div>
-
-                <div className="hidden xl:block">
-                  <p className="text-xs font-semibold text-gray-900">
+                <div className="hidden min-w-0 xl:block">
+                  <p className="max-w-[120px] truncate text-xs font-semibold text-gray-800">
                     {adminName}
                   </p>
 
-                  <p className="text-[10px] text-gray-500">
-                    Administrator
-                  </p>
+                  <div className="flex items-center gap-1">
+                    <ShieldCheck
+                      size={11}
+                      className="text-green-600"
+                    />
+
+                    <span className="text-[10px] text-gray-500">
+                      Admin
+                    </span>
+                  </div>
                 </div>
 
+                <ChevronDown
+                  size={15}
+                  className="text-gray-400"
+                />
               </div>
             </div>
           </header>
 
-          {/* =================================================
-              PAGE CONTENT
-          ================================================= */}
-
-          <main className="mx-auto max-w-[1600px] p-4 sm:p-6 lg:p-8">
+          {/* PAGE CONTENT */}
+          <main className="min-h-[calc(100vh-76px)] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
             {children}
           </main>
-
         </div>
       </div>
     </AdminRoute>

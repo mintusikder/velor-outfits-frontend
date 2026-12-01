@@ -37,7 +37,7 @@ export default function LoginPage() {
       const user = result.data?.user;
 
       if (user?.role === "admin") {
-        router.replace("/admin/dashboard");
+        router.replace("/admin");
       } else {
         router.replace("/");
       }

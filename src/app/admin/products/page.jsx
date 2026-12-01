@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -69,12 +68,7 @@ function getProductImage(product) {
       return firstImage;
     }
 
-    return (
-      firstImage?.url ||
-      firstImage?.imageUrl ||
-      firstImage?.src ||
-      ""
-    );
+    return firstImage?.url || firstImage?.imageUrl || firstImage?.src || "";
   }
 
   return "";
@@ -101,9 +95,7 @@ function normalizeProduct(product) {
     stock,
     status: realStatus,
     displayStatus:
-      stock === 0 && realStatus === "Active"
-        ? "Out of Stock"
-        : realStatus,
+      stock === 0 && realStatus === "Active" ? "Out of Stock" : realStatus,
     image: getProductImage(product),
     featured: Boolean(product.featured),
     createdAt: product.createdAt || null,
@@ -192,17 +184,14 @@ export default function ProductsPage() {
     setError("");
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/v1/products/admin/all`,
-        {
-          method: "GET",
-          credentials: "include",
-          headers: {
-            Accept: "application/json",
-          },
-          cache: "no-store",
-        }
-      );
+      const response = await fetch(`${API_URL}/api/v1/products/admin/all`, {
+        method: "GET",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      });
 
       let result;
 
@@ -214,39 +203,34 @@ export default function ProductsPage() {
 
       if (!response.ok) {
         if (response.status === 401) {
-          throw new Error(
-            "Your session has expired. Please log in again."
-          );
+          throw new Error("Your session has expired. Please log in again.");
         }
 
         if (response.status === 403) {
-          throw new Error(
-            "Access denied. Admin permission is required."
-          );
+          throw new Error("Access denied. Admin permission is required.");
         }
 
         throw new Error(
           result.message ||
             result.error ||
-            `Unable to fetch products (${response.status}).`
+            `Unable to fetch products (${response.status}).`,
         );
       }
 
       // Support common API response structures.
-      const rawProducts =
-        Array.isArray(result)
-          ? result
-          : Array.isArray(result.products)
-            ? result.products
-            : Array.isArray(result.data)
-              ? result.data
-              : Array.isArray(result.data?.products)
-                ? result.data.products
-                : Array.isArray(result.data?.items)
-                  ? result.data.items
-                  : Array.isArray(result.items)
-                    ? result.items
-                    : [];
+      const rawProducts = Array.isArray(result)
+        ? result
+        : Array.isArray(result.products)
+          ? result.products
+          : Array.isArray(result.data)
+            ? result.data
+            : Array.isArray(result.data?.products)
+              ? result.data.products
+              : Array.isArray(result.data?.items)
+                ? result.data.items
+                : Array.isArray(result.items)
+                  ? result.items
+                  : [];
 
       const normalizedProducts = rawProducts.map(normalizeProduct);
 
@@ -259,8 +243,7 @@ export default function ProductsPage() {
       console.error("Fetch products error:", err);
 
       setError(
-        err.message ||
-          "Could not load products. Please check your backend."
+        err.message || "Could not load products. Please check your backend.",
       );
     } finally {
       setLoading(false);
@@ -278,21 +261,14 @@ export default function ProductsPage() {
     return {
       total: products.length,
 
-      active: products.filter(
-        (product) => product.status === "Active"
-      ).length,
+      active: products.filter((product) => product.status === "Active").length,
 
-      draft: products.filter(
-        (product) => product.status === "Draft"
-      ).length,
+      draft: products.filter((product) => product.status === "Draft").length,
 
-      outOfStock: products.filter(
-        (product) => product.stock <= 0
-      ).length,
+      outOfStock: products.filter((product) => product.stock <= 0).length,
 
-      archived: products.filter(
-        (product) => product.status === "Archived"
-      ).length,
+      archived: products.filter((product) => product.status === "Archived")
+        .length,
     };
   }, [products]);
 
@@ -327,9 +303,7 @@ export default function ProductsPage() {
 
     // Category filter.
     if (category !== "All Categories") {
-      result = result.filter(
-        (product) => product.category === category
-      );
+      result = result.filter((product) => product.category === category);
     }
 
     // Status filter.
@@ -337,9 +311,7 @@ export default function ProductsPage() {
       if (status === "Out of Stock") {
         result = result.filter((product) => product.stock <= 0);
       } else {
-        result = result.filter(
-          (product) => product.status === status
-        );
+        result = result.filter((product) => product.status === status);
       }
     }
 
@@ -354,13 +326,9 @@ export default function ProductsPage() {
       result.sort((a, b) => a.name.localeCompare(b.name));
     } else if (sort === "newest") {
       result.sort((a, b) => {
-        const dateA = a.createdAt
-          ? new Date(a.createdAt).getTime()
-          : 0;
+        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
 
-        const dateB = b.createdAt
-          ? new Date(b.createdAt).getTime()
-          : 0;
+        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
 
         return dateB - dateA;
       });
@@ -371,7 +339,7 @@ export default function ProductsPage() {
 
   const totalPages = Math.max(
     1,
-    Math.ceil(filteredProducts.length / PAGE_SIZE)
+    Math.ceil(filteredProducts.length / PAGE_SIZE),
   );
 
   // Keep page valid when filtering or deleting.
@@ -383,7 +351,7 @@ export default function ProductsPage() {
 
   const paginatedProducts = filteredProducts.slice(
     (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE
+    page * PAGE_SIZE,
   );
 
   // Reset all filters.
@@ -404,7 +372,7 @@ export default function ProductsPage() {
     }
 
     const confirmed = window.confirm(
-      `Are you sure you want to delete "${product.name}"?\n\nThis action cannot be undone.`
+      `Are you sure you want to delete "${product.name}"?\n\nThis action cannot be undone.`,
     );
 
     if (!confirmed) return;
@@ -414,16 +382,13 @@ export default function ProductsPage() {
     setNotice("");
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/v1/products/${product.id}`,
-        {
-          method: "DELETE",
-          credentials: "include",
-          headers: {
-            Accept: "application/json",
-          },
-        }
-      );
+      const response = await fetch(`${API_URL}/api/v1/products/${product.id}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+        },
+      });
 
       let result;
 
@@ -443,24 +408,18 @@ export default function ProductsPage() {
         }
 
         throw new Error(
-          result.message ||
-            result.error ||
-            "Product deletion failed."
+          result.message || result.error || "Product deletion failed.",
         );
       }
 
       // Remove the product from UI after backend success.
-      setProducts((prev) =>
-        prev.filter((item) => item.id !== product.id)
-      );
+      setProducts((prev) => prev.filter((item) => item.id !== product.id));
 
       setNotice(`"${product.name}" was deleted successfully.`);
     } catch (err) {
       console.error("Delete product error:", err);
 
-      setNotice(
-        err.message || "Unable to delete this product."
-      );
+      setNotice(err.message || "Unable to delete this product.");
     } finally {
       setDeletingId(null);
     }
@@ -499,7 +458,7 @@ export default function ProductsPage() {
       .map((row) =>
         row
           .map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`)
-          .join(",")
+          .join(","),
       )
       .join("\r\n");
 
@@ -529,7 +488,6 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-6 pb-10">
-
       {/* Page Heading */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -555,10 +513,7 @@ export default function ProductsPage() {
             disabled={loading || refreshing}
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
           >
-            <RefreshCw
-              size={16}
-              className={refreshing ? "animate-spin" : ""}
-            />
+            <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
             Refresh
           </button>
 
@@ -592,10 +547,7 @@ export default function ProductsPage() {
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
           <div className="flex items-start gap-3">
-            <AlertTriangle
-              size={20}
-              className="mt-0.5 shrink-0 text-red-600"
-            />
+            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-red-600" />
 
             <div className="flex-1">
               <h3 className="font-semibold text-red-800">
@@ -654,11 +606,9 @@ export default function ProductsPage() {
 
       {/* Product Table Section */}
       <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-
         {/* Toolbar */}
         <div className="border-b border-gray-100 p-4 sm:p-5">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-
             {/* Search */}
             <div className="relative w-full xl:max-w-sm">
               <Search
@@ -831,7 +781,6 @@ export default function ProductsPage() {
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-
               {/* Loading state */}
               {loading &&
                 Array.from({ length: 5 }).map((_, index) => (
@@ -913,9 +862,7 @@ export default function ProductsPage() {
                     <td className="px-4 py-4">
                       <div>
                         <p className="text-sm font-semibold text-gray-900">
-                          {formatPrice(
-                            product.salePrice ?? product.price
-                          )}
+                          {formatPrice(product.salePrice ?? product.price)}
                         </p>
 
                         {product.salePrice !== null &&
@@ -965,9 +912,7 @@ export default function ProductsPage() {
                           disabled={deletingId === product.id}
                           onClick={() =>
                             setActiveMenu(
-                              activeMenu === product.id
-                                ? null
-                                : product.id
+                              activeMenu === product.id ? null : product.id,
                             )
                           }
                           className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-50"
@@ -990,7 +935,6 @@ export default function ProductsPage() {
                             />
 
                             <div className="absolute right-0 top-10 z-20 w-48 rounded-xl border border-gray-100 bg-white p-1.5 text-left shadow-xl">
-
                               {/* View */}
                               <button
                                 type="button"
@@ -1000,11 +944,11 @@ export default function ProductsPage() {
                                   if (product.slug) {
                                     window.open(
                                       `/products/${product.slug}`,
-                                      "_blank"
+                                      "_blank",
                                     );
                                   } else {
                                     setNotice(
-                                      "This product does not have a public slug yet."
+                                      "This product does not have a public slug yet.",
                                     );
                                   }
                                 }}
@@ -1015,13 +959,13 @@ export default function ProductsPage() {
                               </button>
 
                               {/* Edit */}
-                          <Link
-  href={`/admin/products/${product._id || product.id}/edit`}
-  className="flex w-full items-center gap-2 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100 rounded-lg"
->
-  <Pencil size={16} />
-  Edit Product
-</Link>
+                              <Link
+                                href={`/admin/products/${product._id || product.id}/edit`}
+                                className="flex w-full items-center gap-2 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100 rounded-lg"
+                              >
+                                <Pencil size={16} />
+                                Edit Product
+                              </Link>
 
                               {/* Delete */}
                               <div className="my-1 border-t border-gray-100" />
@@ -1043,47 +987,45 @@ export default function ProductsPage() {
                 ))}
 
               {/* Empty state */}
-              {!loading &&
-                !error &&
-                paginatedProducts.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-6 py-16 text-center">
-                      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 text-gray-400">
-                        <Package size={24} />
-                      </div>
+              {!loading && !error && paginatedProducts.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-16 text-center">
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 text-gray-400">
+                      <Package size={24} />
+                    </div>
 
-                      <h3 className="mt-4 text-sm font-semibold text-gray-900">
-                        {products.length === 0
-                          ? "No products yet"
-                          : "No products found"}
-                      </h3>
+                    <h3 className="mt-4 text-sm font-semibold text-gray-900">
+                      {products.length === 0
+                        ? "No products yet"
+                        : "No products found"}
+                    </h3>
 
-                      <p className="mt-1 text-sm text-gray-500">
-                        {products.length === 0
-                          ? "Create your first product to get started."
-                          : "Try changing your search or filters."}
-                      </p>
+                    <p className="mt-1 text-sm text-gray-500">
+                      {products.length === 0
+                        ? "Create your first product to get started."
+                        : "Try changing your search or filters."}
+                    </p>
 
-                      {products.length === 0 ? (
-                        <Link
-                          href="/admin/products/new"
-                          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-black px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800"
-                        >
-                          <Plus size={16} />
-                          Add Your First Product
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleReset}
-                          className="mt-4 text-sm font-medium text-gray-900 underline underline-offset-4"
-                        >
-                          Clear filters
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                )}
+                    {products.length === 0 ? (
+                      <Link
+                        href="/admin/products/new"
+                        className="mt-4 inline-flex items-center gap-2 rounded-xl bg-black px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800"
+                      >
+                        <Plus size={16} />
+                        Add Your First Product
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleReset}
+                        className="mt-4 text-sm font-medium text-gray-900 underline underline-offset-4"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -1124,7 +1066,7 @@ export default function ProductsPage() {
             {Array.from({ length: totalPages }, (_, i) => i + 1)
               .slice(
                 Math.max(0, Math.min(page - 3, totalPages - 5)),
-                Math.max(5, page)
+                Math.max(5, page),
               )
               .map((pageNumber) => (
                 <button
@@ -1144,9 +1086,7 @@ export default function ProductsPage() {
             <button
               type="button"
               disabled={loading || page >= totalPages}
-              onClick={() =>
-                setPage((prev) => Math.min(totalPages, prev + 1))
-              }
+              onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
               className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="Next page"
             >
@@ -1168,8 +1108,8 @@ export default function ProductsPage() {
           </p>
 
           <p className="mt-1 text-xs leading-5 text-gray-500">
-            Products displayed here are loaded directly from your database.
-            Keep product information, stock levels and availability updated.
+            Products displayed here are loaded directly from your database. Keep
+            product information, stock levels and availability updated.
           </p>
         </div>
       </div>
