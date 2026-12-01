@@ -38,7 +38,7 @@ export default function RegisterPage() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password,
-        callbackURL: "/dashboard",
+        callbackURL: "/",
       });
 
       if (result.error) {
@@ -48,7 +48,7 @@ export default function RegisterPage() {
         return;
       }
 
-      router.replace("/dashboard");
+      router.replace("/");
       router.refresh();
     } catch (err) {
       setError(err.message || "Something went wrong.");

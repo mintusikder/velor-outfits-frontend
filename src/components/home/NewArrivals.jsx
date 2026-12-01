@@ -285,11 +285,11 @@ export default function NewArrivals() {
                   </span>
 
                   {/* Sale Badge */}
-                  {hasDiscount(product) && (
+                  {/* {hasDiscount(product) && (
                     <span className="absolute right-3 top-3 z-10 bg-[#FFE500] px-2 py-1 text-[9px] font-extrabold text-black sm:right-4 sm:top-4">
                       SALE
                     </span>
-                  )}
+                  )} */}
 
                   {/* Product Arrow */}
                   <span className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center bg-white text-[#111827] transition-all duration-300 group-hover:bg-[#FFE500] sm:bottom-4 sm:right-4 sm:h-11 sm:w-11">

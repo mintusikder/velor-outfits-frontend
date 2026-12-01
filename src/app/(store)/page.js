@@ -5,14 +5,16 @@ import NewArrivals from "@/components/home/NewArrivals";
 import PromotionalBanner from "@/components/home/PromotionalBanner";
 import CustomerReviews from "@/components/home/CustomerReviews";
 import AboutSection from "@/components/home/AboutSection";
+import ShirtsSection from "@/components/home/ShirtsSection";
 
 export default function HomePage() {
   return (
     <main className="min-h-screen">
       <HeroSection />
       <ShopByCategory />
-      <BestSellingProducts />
       <NewArrivals />
+      <BestSellingProducts />
+      <ShirtsSection />
       <PromotionalBanner />
       <CustomerReviews />
       <AboutSection />

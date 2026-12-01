@@ -39,7 +39,7 @@ export default function LoginPage() {
       if (user?.role === "admin") {
         router.replace("/admin/dashboard");
       } else {
-        router.replace("/dashboard");
+        router.replace("/");
       }
 
       router.refresh();
