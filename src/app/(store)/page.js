@@ -5,7 +5,8 @@ import NewArrivals from "@/components/home/NewArrivals";
 import PromotionalBanner from "@/components/home/PromotionalBanner";
 import CustomerReviews from "@/components/home/CustomerReviews";
 import AboutSection from "@/components/home/AboutSection";
-import ShirtsSection from "@/components/home/ShirtsSection";
+// import ShirtsSection from "@/components/home/ShirtsSection";
+import AllProductsSection from "@/components/home/AllProductsSection";
 
 export default function HomePage() {
   return (
@@ -14,7 +15,8 @@ export default function HomePage() {
       <ShopByCategory />
       <NewArrivals />
       <BestSellingProducts />
-      <ShirtsSection />
+      <AllProductsSection />
+      {/* <ShirtsSection /> */}
       <PromotionalBanner />
       <CustomerReviews />
       <AboutSection />

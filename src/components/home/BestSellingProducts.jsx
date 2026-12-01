@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -7,8 +6,7 @@ import { ArrowRight, ShoppingBag } from "lucide-react";
 
 import ProductCard from "@/components/store/ProductCard";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 // Maximum products
 const PRODUCT_LIMIT = 4;
@@ -45,12 +43,7 @@ function getProductDate(product) {
 // ========================================
 
 function getProductIdentity(product) {
-  return (
-    product?._id ||
-    product?.id ||
-    product?.slug ||
-    null
-  );
+  return product?._id || product?.id || product?.slug || null;
 }
 
 // ========================================
@@ -74,7 +67,7 @@ export default function BestSellingProducts() {
           `${API_URL}/api/v1/products?page=1&limit=100`,
           {
             cache: "no-store",
-          }
+          },
         );
 
         if (!response.ok) {
@@ -95,8 +88,7 @@ export default function BestSellingProducts() {
 
         const activeProducts = productList.filter(
           (product) =>
-            !product.status ||
-            product.status.toLowerCase() === "active"
+            !product.status || product.status.toLowerCase() === "active",
         );
 
         // ========================================
@@ -105,10 +97,7 @@ export default function BestSellingProducts() {
 
         const featuredProducts = activeProducts
           .filter((product) => product.featured === true)
-          .sort(
-            (a, b) =>
-              getProductDate(b) - getProductDate(a)
-          );
+          .sort((a, b) => getProductDate(b) - getProductDate(a));
 
         // ========================================
         // REMAINING PRODUCTS
@@ -116,10 +105,7 @@ export default function BestSellingProducts() {
         // ========================================
 
         const featuredIds = new Set(
-          featuredProducts
-            .map(getProductIdentity)
-            .filter(Boolean)
-            .map(String)
+          featuredProducts.map(getProductIdentity).filter(Boolean).map(String),
         );
 
         const remainingProducts = activeProducts
@@ -127,19 +113,13 @@ export default function BestSellingProducts() {
             const identity = getProductIdentity(product);
 
             // Avoid duplicate featured products
-            if (
-              identity &&
-              featuredIds.has(String(identity))
-            ) {
+            if (identity && featuredIds.has(String(identity))) {
               return false;
             }
 
             return true;
           })
-          .sort(
-            (a, b) =>
-              getProductDate(b) - getProductDate(a)
-          );
+          .sort((a, b) => getProductDate(b) - getProductDate(a));
 
         // ========================================
         // SELECT FINAL PRODUCTS
@@ -157,9 +137,7 @@ export default function BestSellingProducts() {
         console.error("Best Selling Products Error:", err);
 
         if (isMounted) {
-          setError(
-            err.message || "Something went wrong."
-          );
+          setError(err.message || "Something went wrong.");
         }
       } finally {
         if (isMounted) {
@@ -180,25 +158,23 @@ export default function BestSellingProducts() {
   // ========================================
 
   return (
-    <section className="bg-white pt-10 pb-10 sm:pt-12 sm:pb-12 lg:pt-14 lg:pb-14 px-5 sm:px-8 lg:px-16">
+    <section className=" px-5  sm:pt-12 lg:pt-14  pt-10 sm:px-8  lg:px-16 ">
       <div className="mx-auto max-w-[1600px]">
-
         {/* SECTION HEADER */}
 
         <div className="mb-8 flex flex-col gap-5 sm:mb-12 sm:flex-row sm:items-end sm:justify-between">
-
           <div>
             <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.3em] text-[#087BC1] sm:text-xs">
               CUSTOMER FAVORITES
             </p>
 
-            <h2 className="text-3xl font-black uppercase tracking-[-0.05em] text-[#111827] sm:text-4xl md:text-5xl">
+            <h2 className="text-2xl font-black uppercase leading-[0.95] tracking-[-0.055em] text-[#111827] sm:text-2xl md:text-2xl">
               Best Selling Products
             </h2>
 
             <p className="mt-3 max-w-md text-sm leading-7 text-gray-500">
-              Discover our featured styles and latest
-              favorites from the collection.
+              Discover our featured styles and latest favorites from the
+              collection.
             </p>
           </div>
 
@@ -209,7 +185,6 @@ export default function BestSellingProducts() {
             className="group inline-flex w-fit items-center gap-3 border-b border-[#111827] pb-2 text-xs font-bold uppercase tracking-[0.15em] text-[#111827] transition-colors hover:border-[#087BC1] hover:text-[#087BC1]"
           >
             View All Products
-
             <ArrowRight
               size={16}
               className="transition-transform duration-300 group-hover:translate-x-1"
@@ -223,26 +198,21 @@ export default function BestSellingProducts() {
 
         {loading && (
           <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-4">
-            {Array.from({ length: PRODUCT_LIMIT }).map(
-              (_, index) => (
-                <div
-                  key={index}
-                  className="animate-pulse"
-                >
-                  <div className="aspect-[4/5] bg-gray-200" />
+            {Array.from({ length: PRODUCT_LIMIT }).map((_, index) => (
+              <div key={index} className="animate-pulse">
+                <div className="aspect-[4/5] bg-gray-200" />
 
-                  <div className="pt-4">
-                    <div className="h-3 w-20 bg-gray-200" />
+                <div className="pt-4">
+                  <div className="h-3 w-20 bg-gray-200" />
 
-                    <div className="mt-3 h-4 w-3/4 bg-gray-200" />
+                  <div className="mt-3 h-4 w-3/4 bg-gray-200" />
 
-                    <div className="mt-3 h-4 w-1/3 bg-gray-200" />
+                  <div className="mt-3 h-4 w-1/3 bg-gray-200" />
 
-                    <div className="mt-4 h-10 bg-gray-200" />
-                  </div>
+                  <div className="mt-4 h-10 bg-gray-200" />
                 </div>
-              )
-            )}
+              </div>
+            ))}
           </div>
         )}
 
@@ -252,9 +222,7 @@ export default function BestSellingProducts() {
 
         {!loading && error && (
           <div className="py-16 text-center">
-            <p className="text-sm text-red-500">
-              {error}
-            </p>
+            <p className="text-sm text-red-500">{error}</p>
 
             <button
               type="button"
@@ -275,12 +243,7 @@ export default function BestSellingProducts() {
           <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-4">
             {products.map((product, index) => (
               <ProductCard
-                key={
-                  product._id ||
-                  product.id ||
-                  product.slug ||
-                  index
-                }
+                key={product._id || product.id || product.slug || index}
                 product={product}
                 index={index}
               />
@@ -305,8 +268,7 @@ export default function BestSellingProducts() {
             </h3>
 
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-gray-500">
-              Active products added to your store
-              will appear here.
+              Active products added to your store will appear here.
             </p>
 
             <Link
@@ -314,12 +276,10 @@ export default function BestSellingProducts() {
               className="mt-6 inline-flex items-center gap-2 border border-black px-6 py-3 text-xs font-bold uppercase text-black transition hover:bg-black hover:text-white"
             >
               Explore Collection
-
               <ArrowRight size={14} />
             </Link>
           </div>
         )}
-
       </div>
     </section>
   );
