@@ -10,7 +10,7 @@ import {
   UserRound,
   MapPin,
   Heart,
-  Settings,
+  
   LogOut,
   Menu,
   X,

@@ -14,7 +14,6 @@ import {
   ShoppingCart,
   Users,
   Layers,
-  Settings,
   Tag,
   Megaphone,
   Plus,
@@ -139,9 +138,9 @@ function getPageTitle(pathname) {
     return "Campaigns";
   }
 
-  if (pathname.startsWith("/admin/settings")) {
-    return "Settings";
-  }
+  // if (pathname.startsWith("/admin/settings")) {
+  //   return "Settings";
+  // }
 
   return "Admin Panel";
 }
