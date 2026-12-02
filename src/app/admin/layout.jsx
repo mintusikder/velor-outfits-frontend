@@ -90,16 +90,16 @@ const navigationGroups = [
       },
     ],
   },
-  {
-    title: "GENERAL",
-    items: [
-      {
-        name: "Settings",
-        href: "/admin/settings",
-        icon: Settings,
-      },
-    ],
-  },
+  // {
+  //   title: "GENERAL",
+  //   items: [
+  //     {
+  //       name: "Settings",
+  //       href: "/admin/settings",
+  //       icon: Settings,
+  //     },j
+  //   ],
+  // },
 ];
 
 // ========================================
